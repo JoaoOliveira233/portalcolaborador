@@ -699,6 +699,17 @@
 </div>
 
 <script>
+// Carrega TODOS os registos de uma consulta, em blocos de 1000 (limite do Supabase), com ordem estável
+async function sbFetchAll(build) {
+  let all = [], from = 0, chunk, error = null;
+  do {
+    const res = await build().order('id', { ascending: true }).range(from, from + 999);
+    if (res.error) { error = res.error; break; }
+    chunk = res.data || []; all = all.concat(chunk); from += 1000;
+  } while (chunk.length === 1000);
+  return { data: all, error };
+}
+
 // ═══════════════════════════════════════════════════════
 //  CONFIGURAÇÃO SUPABASE
 //  ⚠️ Substituir pelos valores do teu projeto Supabase
@@ -932,9 +943,9 @@ function toggleSidebar() {
 // ═══════════════════════════════ LOAD ALL ═══════════════════════════════
 async function loadAll() {
   const [{ data: epis }, { data: colabs }, { data: forn }] = await Promise.all([
-    sb.from('epis').select('*').order('nome'),
-    sb.from('colaboradores').select('*').order('nome'),
-    sb.from('fornecedores').select('*').order('nome')
+    sbFetchAll(() => sb.from('epis').select('*').order('nome')),
+    sbFetchAll(() => sb.from('colaboradores').select('*').order('nome')),
+    sbFetchAll(() => sb.from('fornecedores').select('*').order('nome'))
   ]);
   allEpis = epis || [];
   allColabs = colabs || [];
@@ -1204,7 +1215,7 @@ async function saveColab() {
   }
   if (error) return showAlert('colab-alert', error.message, 'error');
   closeModal('modal-colab');
-  const { data } = await sb.from('colaboradores').select('*').order('nome');
+  const { data } = await sbFetchAll(() => sb.from('colaboradores').select('*').order('nome'));
   allColabs = data || [];
   renderColabs();
 }
@@ -1226,7 +1237,7 @@ async function loadHistorico() {
   document.getElementById('btn-export-hist').style.display = 'inline-flex';
   if (currentProfile?.role !== 'viewer') document.getElementById('btn-devolucao-hist').style.display = 'inline-flex';
 
-  const { data } = await sb.from('saidas').select('*, epis(nome,tamanho,nsap)').eq('colaborador_id', colabId).order('data', { ascending: false });
+  const { data } = await sbFetchAll(() => sb.from('saidas').select('*, epis(nome,tamanho,nsap)').eq('colaborador_id', colabId).order('data', { ascending: false }));
   document.getElementById('hist-summary').style.display = 'block';
 
   const totalEnt = (data || []).reduce((a, r) => a + (r.tipo === 'devolucao' ? 0 : r.quantidade_entregue), 0);
@@ -1269,7 +1280,7 @@ async function loadHistorico() {
 
 // ═══════════════════════════════ UTILIZADORES ═══════════════════════════════
 async function renderUtilizadores() {
-  const { data: users } = await sb.from('profiles').select('*').order('created_at');
+  const { data: users } = await sbFetchAll(() => sb.from('profiles').select('*').order('created_at'));
   const pending = (users || []).filter(u => u.role === 'pendente' || !u.ativo);
   const pendingList = document.getElementById('pending-list');
   if (!pending.length) {
@@ -1370,9 +1381,9 @@ function updateNavBadges() {
 
 async function getEpisComFornecedor(tipo) {
   // Buscar epis com ultima entrada para ter fornecedor e referencia
-  const { data: entradas } = await sb.from('entradas')
+  const { data: entradas } = await sbFetchAll(() => sb.from('entradas')
     .select('epi_id, fornecedor, referencia_fornecedor')
-    .order('data', { ascending: false });
+    .order('data', { ascending: false }));
 
   // Criar mapa epi_id -> fornecedor (primeira ocorrencia = mais recente)
   const fornMap = {};
@@ -1541,7 +1552,7 @@ async function exportHistoricoPDF() {
   const colabId = sel.value;
   if (!colabId) return;
 
-  const { data } = await sb.from('saidas').select('*, epis(nome,tamanho,nsap)').eq('colaborador_id', colabId).order('data', { ascending: false });
+  const { data } = await sbFetchAll(() => sb.from('saidas').select('*, epis(nome,tamanho,nsap)').eq('colaborador_id', colabId).order('data', { ascending: false }));
   if (!data || !data.length) return alert('Sem registos para exportar.');
 
   const { jsPDF } = window.jspdf;
@@ -1634,9 +1645,9 @@ async function getPedidoCompraData() {
   const lowStock = allEpis.filter(e => e.stock_minimo > 0 && e.stock_atual <= e.stock_minimo);
   if (!lowStock.length) { alert('Sem EPIs com stock baixo para gerar pedido.'); return null; }
 
-  const { data: entradas } = await sb.from('entradas')
+  const { data: entradas } = await sbFetchAll(() => sb.from('entradas')
     .select('epi_id, fornecedor, referencia_fornecedor')
-    .order('data', { ascending: false });
+    .order('data', { ascending: false }));
 
   const fornMap = {};
   (entradas || []).forEach(e => {
@@ -1787,7 +1798,7 @@ async function exportHistoricoPDF() {
   const colabId = sel.value;
   if (!colabId) return;
 
-  const { data } = await sb.from('saidas').select('*, epis(nome,tamanho,nsap)').eq('colaborador_id', colabId).order('data', { ascending: false });
+  const { data } = await sbFetchAll(() => sb.from('saidas').select('*, epis(nome,tamanho,nsap)').eq('colaborador_id', colabId).order('data', { ascending: false }));
   if (!data || !data.length) return alert('Sem registos para exportar.');
 
   const { jsPDF } = window.jspdf;
@@ -1880,9 +1891,9 @@ async function getPedidoCompraData() {
   const lowStock = allEpis.filter(e => e.stock_minimo > 0 && e.stock_atual <= e.stock_minimo);
   if (!lowStock.length) { alert('Sem EPIs com stock baixo para gerar pedido.'); return null; }
 
-  const { data: entradas } = await sb.from('entradas')
+  const { data: entradas } = await sbFetchAll(() => sb.from('entradas')
     .select('epi_id, fornecedor, referencia_fornecedor')
-    .order('data', { ascending: false });
+    .order('data', { ascending: false }));
 
   const fornMap = {};
   (entradas || []).forEach(e => {
@@ -2117,7 +2128,7 @@ async function deleteColab(id, nome) {
   if (!confirm('Apagar o colaborador "' + nome + '"?')) return;
   const { error } = await sb.from('colaboradores').delete().eq('id', id);
   if (error) return alert('Erro ao apagar: ' + error.message);
-  const { data } = await sb.from('colaboradores').select('*').order('nome');
+  const { data } = await sbFetchAll(() => sb.from('colaboradores').select('*').order('nome'));
   allColabs = data || [];
   renderColabs();
 }
@@ -2430,10 +2441,10 @@ function gerarGuiaEntregaPDF({ colabNome, colabNum, colabFunc, data, linhas, via
 
 async function imprimirGuia(entregaId, viaAtual) {
   // Get all saidas for this entrega_id
-  const { data } = await sb.from('saidas')
+  const { data } = await sbFetchAll(() => sb.from('saidas')
     .select('*, epis(nome,tamanho), colaboradores(nome,numero_mecanografico,funcao)')
     .eq('entrega_id', entregaId)
-    .order('created_at');
+    .order('created_at'));
 
   if (!data?.length) return alert('Guia não encontrada.');
 
@@ -2508,9 +2519,9 @@ async function loadDevolucaoEpis() {
   document.getElementById('dev-epis-container').style.display = 'block';
 
   // Get ALL movements for this colab
-  const { data: movimentos } = await sb.from('saidas')
+  const { data: movimentos } = await sbFetchAll(() => sb.from('saidas')
     .select('*, epis(nome,tamanho)')
-    .eq('colaborador_id', colabId);
+    .eq('colaborador_id', colabId));
 
   // Calculate net possession per EPI
   // Entregas: quantidade_entregue - quantidade_devolvida (devolução no momento)
@@ -2717,7 +2728,7 @@ document.querySelectorAll('.modal-overlay').forEach(overlay => {
 let allFornecedores = [];
 
 async function loadFornecedores() {
-  const { data } = await sb.from('fornecedores').select('*').order('nome');
+  const { data } = await sbFetchAll(() => sb.from('fornecedores').select('*').order('nome'));
   allFornecedores = data || [];
 }
 
@@ -2836,10 +2847,10 @@ async function openFornecedorDetalhe(fornId) {
   `;
 
   // Load entradas for this fornecedor
-  const { data: entradas } = await sb.from('entradas')
+  const { data: entradas } = await sbFetchAll(() => sb.from('entradas')
     .select('*, epis(nome,tamanho,nsap)')
     .eq('fornecedor', f.nome)
-    .order('data', { ascending: false });
+    .order('data', { ascending: false }));
 
   const body = document.getElementById('forn-detalhe-epis');
   if (!entradas?.length) {

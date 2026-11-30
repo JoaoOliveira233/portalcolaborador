@@ -782,6 +782,17 @@
   </div>
 </div>
 <script>
+// Carrega TODOS os registos de uma consulta, em blocos de 1000 (limite do Supabase), com ordem estável
+async function sbFetchAll(build) {
+  let all = [], from = 0, chunk, error = null;
+  do {
+    const res = await build().order('id', { ascending: true }).range(from, from + 999);
+    if (res.error) { error = res.error; break; }
+    chunk = res.data || []; all = all.concat(chunk); from += 1000;
+  } while (chunk.length === 1000);
+  return { data: all, error };
+}
+
 const SUPABASE_URL = 'https://qumkxsztptvpgqywenmd.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF1bWt4c3p0cHR2cGdxeXdlbm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ1OTAwMzIsImV4cCI6MjA5MDE2NjAzMn0.gxewTnfX-DxXWPIsb8rTbKvDng-jRI21bo8LOCbNzrI';
 const { createClient } = supabase;
@@ -940,13 +951,13 @@ async function loadAll() {
   const [
     { data: v }, { data: c }, { data: r }, { data: o }, { data: p }, { data: op }, { data: inst }
   ] = await Promise.all([
-    sb.from('viaturas').select('*, colaboradores(id,nome)').order('codigo'),
-    sb.from('colaboradores').select('*').eq('ativo', true).order('nome'),
+    sbFetchAll(() => sb.from('viaturas').select('*, colaboradores(id,nome)').order('codigo')),
+    sbFetchAll(() => sb.from('colaboradores').select('*').eq('ativo', true).order('nome')),
     (async () => { let all=[], from=0, chunk; do { const {data} = await sb.from('requisicoes_oficina').select('*, viaturas(codigo,tipo), colaboradores(nome), profiles(nome)').order('created_at', { ascending: false }).order('id', { ascending: true }).range(from, from+999); chunk=data||[]; all=all.concat(chunk); from+=1000; } while(chunk.length===1000); return {data:all}; })(),
     (async () => { let all=[], from=0, chunk; do { const {data} = await sb.from('ordens_trabalho').select('*, viaturas(codigo,tipo,matricula), condutor:colaboradores!ordens_trabalho_condutor_id_fkey(nome), mecanico:colaboradores!ordens_trabalho_mecanico_id_fkey(nome)').order('numero', { ascending: false }).order('id', { ascending: true }).range(from, from+999); chunk=data||[]; all=all.concat(chunk); from+=1000; } while(chunk.length===1000); return {data:all}; })(),
-    sb.from('pecas').select('*').order('nome'),
-    sb.from('ot_pecas').select('*, pecas(nome,referencia)').limit(2000),
-    sb.from('instalacoes').select('*, epcs(nome), locais(nome)').eq('estado', 'activo').order('codigo')
+    sbFetchAll(() => sb.from('pecas').select('*').order('nome')),
+    sbFetchAll(() => sb.from('ot_pecas').select('*, pecas(nome,referencia)')),
+    sbFetchAll(() => sb.from('instalacoes').select('*, epcs(nome), locais(nome)').eq('estado', 'activo').order('codigo'))
   ]);
   allViaturas = v || [];
   allColabs = c || [];
@@ -1791,7 +1802,7 @@ async function saveOT() {
       }
     }
     // Recarregar peças actualizadas
-    const { data: pecasActualizadas } = await sb.from('pecas').select('*').order('nome');
+    const { data: pecasActualizadas } = await sbFetchAll(() => sb.from('pecas').select('*').order('nome'));
     allPecas = pecasActualizadas || [];
 
     // Descontar stock das peças novas
