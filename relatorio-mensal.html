@@ -879,7 +879,7 @@ async function loadAlcoolemiaMes(ccId, mes, ano) {
   const tstMes = filterMes(allTST);
   renderTSTNoRelatorio(tstMes);
 
-  const { data } = await sb.from('alcoolemia').select('resultado').eq('centro_custo_id', ccId).gte('data', start).lte('data', end);
+  const data = await fetchAlcoolemiaCC(ccId, 'resultado', start, end);
   alcDadosMes = data || [];
   const el = document.getElementById('alc-info');
   if (!alcDadosMes.length) {
@@ -1132,7 +1132,7 @@ async function renderGraficos() {
     .sort((a,b) => a.ano !== b.ano ? a.ano-b.ano : a.mes-b.mes);
   if (!lista.length) { area.style.display = 'none'; return; }
 
-  const { data: alcAll } = await sb.from('alcoolemia').select('resultado,data').eq('centro_custo_id', ccId).order('data');
+  const alcAll = await fetchAlcoolemiaCC(ccId, 'resultado,data');
 
   const labels = lista.map(r => MESES[r.mes-1].slice(0,3)+' '+r.ano);
 
@@ -1251,10 +1251,8 @@ async function loadDadosMesPDF(r) {
   const endDate = `${r.ano}-${String(r.mes).padStart(2,'0')}-${new Date(r.ano,r.mes,0).getDate()}`;
   const ccId = r.centro_custo_id;
   const filterMesPDF = (arr) => arr.filter(x => x.centro_custo_id === ccId && x.data >= startDate && x.data <= endDate);
-  const { data: alcData } = await sb.from('alcoolemia').select('resultado')
-    .eq('centro_custo_id', ccId)
-    .gte('data', new Date(r.ano,r.mes-1,1).toISOString())
-    .lte('data', new Date(r.ano,r.mes,0,23,59,59).toISOString());
+  const alcData = await fetchAlcoolemiaCC(ccId, 'resultado',
+    new Date(r.ano,r.mes-1,1).toISOString(), new Date(r.ano,r.mes,0,23,59,59).toISOString());
   return {
     alcData: alcData || [],
     acidBaixaPDF: filterMesPDF(allAcidBaixa),
@@ -1574,8 +1572,7 @@ async function gerarPDFData(r, dados) {
     (x.ano < r.ano || (x.ano === r.ano && x.mes <= r.mes))
   ).sort((a,b) => a.ano!==b.ano ? a.ano-b.ano : a.mes-b.mes);
 
-  const { data: alcAll } = await sb.from('alcoolemia').select('resultado,data')
-    .eq('centro_custo_id', ccId_pdf).order('data');
+  const alcAll = await fetchAlcoolemiaCC(ccId_pdf, 'resultado,data');
 
   const gLabels = todosOrdenados.map(x => MESES[x.mes-1].slice(0,3)+' '+x.ano);
 
@@ -1740,10 +1737,14 @@ async function gerarPDFData(r, dados) {
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
+        // Recorte centrado para formato 4:3 — todas as fotos ficam com a mesma dimensão
         const c = document.createElement('canvas');
-        const escF = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
-        c.width = Math.round(img.naturalWidth * escF); c.height = Math.round(img.naturalHeight * escF);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        c.width = 1200; c.height = 900;
+        const alvo = 4/3, src = img.naturalWidth / img.naturalHeight;
+        let sw = img.naturalWidth, sh = img.naturalHeight, sx = 0, sy = 0;
+        if (src > alvo) { sw = sh * alvo; sx = (img.naturalWidth - sw) / 2; }
+        else { sh = sw / alvo; sy = (img.naturalHeight - sh) / 2; }
+        c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
         resolve({ b64: c.toDataURL('image/jpeg', 0.85).split(',')[1], w: img.naturalWidth, h: img.naturalHeight });
       };
       img.onerror = () => resolve(null);
@@ -1755,8 +1756,7 @@ async function gerarPDFData(r, dados) {
       const f = validFotos[i];
       const imgData = await loadImg(f.url);
       if (!imgData) continue;
-      const isPortrait = imgData.h > imgData.w;
-      const fH = isPortrait ? 70 : 50;
+      const fH = colW * 3/4; // altura fixa (4:3) para todas as fotos
       if(fy + fH + 20 > pH - 16) { doc.addPage(); fy = 30; fx = 14; }
       doc.addImage('data:image/jpeg;base64,' + imgData.b64, 'JPEG', fx, fy, colW, fH);
       doc.setDrawColor(200); doc.rect(fx, fy, colW, fH);
@@ -1765,11 +1765,9 @@ async function gerarPDFData(r, dados) {
         doc.text(f.legenda, fx + colW/2, fy + fH + 4, { align: 'center', maxWidth: colW });
       }
       if(i % 2 === 0) { fx = 14 + colW + 14; }
-      else { fx = 14; fy += fH + (f.legenda ? 12 : 8); }
+      else { fx = 14; fy += fH + 12; }
     }
-    if(validFotos.length % 2 !== 0) {
-      fy += (validFotos[validFotos.length-1]?.h > validFotos[validFotos.length-1]?.w ? 70 : 50) + 8;
-    }
+    if(validFotos.length % 2 !== 0) { fy += colW * 3/4 + 12; }
   } else {
     doc.setFont(undefined,'normal'); doc.setTextColor(100); doc.setFontSize(10);
     doc.text('Não existem fotografias registadas para este relatório.',16,y); y+=10;
@@ -1809,6 +1807,19 @@ async function gerarPDFData(r, dados) {
     el.addEventListener('click',e=>{if(e.target===el)el.classList.remove('open');});
   });
 })();
+
+// Carrega TODOS os testes de alcoolemia de um centro de custo (paginado, ordem estável)
+async function fetchAlcoolemiaCC(ccId, select, startISO, endISO) {
+  let all = [], from = 0, chunk;
+  do {
+    let q = sb.from('alcoolemia').select(select).eq('centro_custo_id', ccId);
+    if (startISO) q = q.gte('data', startISO);
+    if (endISO) q = q.lte('data', endISO);
+    const { data } = await q.order('data', { ascending: true }).order('id', { ascending: true }).range(from, from + 999);
+    chunk = data || []; all = all.concat(chunk); from += 1000;
+  } while (chunk.length === 1000);
+  return all;
+}
 
 // === REGISTO FOTOGRÁFICO ===
 let fotosAtuais = []; // [{url, path, legenda, width, height}]
