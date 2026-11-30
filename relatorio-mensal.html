@@ -1115,6 +1115,7 @@ async function guardarRelatorio() {
     fiscalizacao: document.getElementById('e-fiscal').value.trim()||null,
     horas_homem_trabalhadas: parseFloat(document.getElementById('e-horas').value)||0,
     observacoes: document.getElementById('e-obs').value.trim()||null,
+    fotos: fotosAtuais,
     updated_at: new Date().toISOString()
   };
   const { error } = await sb.from('relatorios_mensais').update(payload).eq('id', currentRel.id);
@@ -1869,7 +1870,7 @@ async function renderFotoGrid() {
         <button class="btn btn-danger btn-sm" onclick="deleteFoto(${f.i})" title="Apagar">🗑️</button>
       </div>
       <div class="foto-item-legenda">
-        <input type="text" placeholder="Legenda..." value="${f.legenda||''}" onchange="updateLegenda(${f.i}, this.value)">
+        <input type="text" placeholder="Legenda..." value="${f.legenda||''}" oninput="updateLegenda(${f.i}, this.value)">
       </div>
     </div>`).join('');
 
@@ -1877,8 +1878,12 @@ async function renderFotoGrid() {
   uploadArea.style.display = fotosAtuais.length >= 10 ? 'none' : '';
 }
 
+let _legendaTimer = null;
 function updateLegenda(i, val) {
   fotosAtuais[i].legenda = val;
+  // Gravação automática 1 segundo depois de parar de escrever
+  clearTimeout(_legendaTimer);
+  _legendaTimer = setTimeout(() => { saveFotos(); }, 1000);
 }
 
 async function handleFotoUpload(files) {
