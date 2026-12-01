@@ -676,7 +676,7 @@
       </div>
     </div>
     <div class="modal-footer">
-      <button class="btn btn-danger btn-sm" onclick="deleteEpi()" style="margin-right:auto;">🗑️ Apagar EPI</button>
+      <button class="btn btn-danger btn-sm" id="btn-delete-epi" onclick="deleteEpi()" style="margin-right:auto;">🗑️ Apagar EPI</button>
       <button class="btn btn-outline" onclick="closeModal('modal-edit-epi')">Cancelar</button>
       <button class="btn btn-primary" onclick="saveEditEpi()">Guardar</button>
     </div>
@@ -845,6 +845,12 @@ async function doLogout() {
 // ── Listener de sessão ──
 // Sessao gerida diretamente no doLogin/doLogout
 
+// Níveis por módulo: sem_acesso < consulta < operador < gestor < admin
+let NIVEL = 'sem_acesso';
+const NIVEIS_ORDEM = ['sem_acesso', 'consulta', 'operador', 'gestor', 'admin'];
+const NIVEL_LABEL = { sem_acesso: 'Sem acesso', consulta: 'Consulta', operador: 'Operador', gestor: 'Gestor', admin: 'Admin' };
+function pode(minimo) { return NIVEIS_ORDEM.indexOf(NIVEL) >= NIVEIS_ORDEM.indexOf(minimo); }
+
 async function loadProfile() {
   try {
     const { data, error } = await sb.from('profiles').select('*').eq('id', currentUser.id).single();
@@ -863,13 +869,25 @@ async function loadProfile() {
 
     currentProfile = data;
 
-    if (!data.ativo && data.role !== 'admin') {
+    if (!data.ativo) {
       document.getElementById('login-screen').style.display = 'flex';
       document.getElementById('app-screen').style.display = 'none';
       showAlert('login-alert', 'Conta aguarda aprovacao do administrador.', 'warn');
       await sb.auth.signOut();
       return;
     }
+
+    // Permissão neste módulo (tabela acessos, decidida no servidor)
+    const { data: nivel, error: nivelErr } = await sb.rpc('eip_nivel', { p_modulo: 'epi' });
+    if (nivelErr) { showAlert('login-alert', 'Erro ao verificar permissões: ' + nivelErr.message, 'error'); await sb.auth.signOut(); return; }
+    if (!nivel || nivel === 'sem_acesso') {
+      document.getElementById('login-screen').style.display = 'flex';
+      document.getElementById('app-screen').style.display = 'none';
+      showAlert('login-alert', 'Não tem acesso à Gestão de EPI. Peça acesso ao administrador.', 'warn');
+      await sb.auth.signOut();
+      return;
+    }
+    NIVEL = nivel;
 
     // Mostrar app
     document.getElementById('login-screen').style.display = 'none';
@@ -878,42 +896,17 @@ async function loadProfile() {
     const nomeCompleto = data.nome || data.email;
     const primeiroNome = nomeCompleto.split(' ')[0];
     document.getElementById('topbar-user-name').textContent = window.innerWidth < 768 ? primeiroNome : nomeCompleto;
-    const roleLabels = {"admin": "Administrador", "tqs": "Técnico QSA", "apontador": "Apontador", "mecanico": "Mecânico", "gestor_oficina": "Gestor de Oficina", "viewer": "Visualizador"};
     const roleEl = document.getElementById('topbar-user-role');
-    if (roleEl) roleEl.textContent = roleLabels[data.role] || data.role;
+    if (roleEl) roleEl.textContent = 'EPI · ' + (NIVEL_LABEL[NIVEL] || NIVEL);
 
-    // Mostrar seccao admin
-    const role = data.role;
-    const isAdmin = role === 'admin';
-
-    // SEM PERMISSÃO: Mecânico e Gestor Oficina
-    if (role === 'mecanico' || role === 'gestor_oficina') {
-      document.getElementById('login-screen').style.display = 'none';
-      document.getElementById('app-screen').style.display = 'flex';
-      document.getElementById('topbar-user-name').textContent = data.nome || data.email;
-      document.querySelector('.main').innerHTML = '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:60vh;text-align:center;gap:16px;"><div style="font-size:64px;">🚫</div><div style="font-family:Barlow Condensed,sans-serif;font-size:28px;font-weight:700;color:#1b2a4a;">Sem Permissão</div><div style="font-size:15px;color:#9099ab;max-width:400px;">Não tem permissão para aceder ao Portal de Gestão de EPIs.<br>Contacte o administrador do sistema.</div><a href="index.html" style="margin-top:8px;background:#1b2a4a;color:white;padding:10px 24px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px;">← Voltar ao Portal</a></div>';
-      return;
-    }
-
-    // VIEWER: vê tudo, exporta PDF, sem alterações
-    if (role === 'viewer') {
-      document.querySelectorAll('.admin-only').forEach(el => el.style.display = 'none');
-      document.getElementById('btn-nova-entrada').style.display = 'none';
-      document.querySelectorAll('.viewer-hidden').forEach(el => el.style.display = 'none');
-      document.querySelectorAll('.btn-danger:not(.pdf-export)').forEach(el => el.style.display = 'none');
-    }
-
-    // TQS e APONTADOR: tudo menos acrescentar novo stock
-    if (role === 'tqs' || role === 'apontador') {
-      document.getElementById('btn-nova-entrada').style.display = 'none';
-      document.querySelectorAll('.admin-only').forEach(el => el.style.display = 'none');
-    }
-
-    // ADMIN: tudo
-    if (isAdmin) {
-      document.getElementById('btn-nova-entrada').style.display = 'flex';
-      document.querySelectorAll('.admin-only').forEach(el => el.style.display = 'inline-flex');
-    }
+    // Consulta: vê tudo e exporta PDF, sem alterações
+    // Operador: + entregas e devoluções
+    // Gestor: + entradas de stock, EPIs, stock mínimo, fornecedores, Excel
+    // Admin: + apagar
+    document.querySelectorAll('.admin-only').forEach(el => el.style.display = pode('gestor') ? 'inline-flex' : 'none');
+    document.getElementById('btn-nova-entrada').style.display = pode('gestor') ? 'flex' : 'none';
+    document.querySelectorAll('.viewer-hidden').forEach(el => el.style.display = pode('operador') ? '' : 'none');
+    if (!pode('operador')) document.querySelectorAll('.btn-danger:not(.pdf-export)').forEach(el => el.style.display = 'none');
 
     await loadAll();
 
@@ -992,7 +985,7 @@ function renderDashboard() {
 
 // ═══════════════════════════════ EPI's ═══════════════════════════════
 function renderEpis() {
-  const isAdmin = currentProfile?.role === 'admin';
+  const isAdmin = pode('gestor');
   const body = document.getElementById('epis-body');
   if (!allEpis.length) { body.innerHTML = '<tr><td colspan="8" class="empty-state"><div class="empty-icon">🦺</div>Sem EPIs registados</td></tr>'; return; }
   body.innerHTML = allEpis.map(e => `
@@ -1019,7 +1012,7 @@ async function renderEntradas() {
   window._entradasData = data || [];
   const body = document.getElementById('entradas-body');
   if (!data?.length) { body.innerHTML = '<tr><td colspan="8" class="empty-state"><div class="empty-icon">📦</div>Sem entradas registadas</td></tr>'; return; }
-  const isAdminE = currentProfile?.role === 'admin';
+  const isAdminE = pode('gestor');
   body.innerHTML = data.map(r => `
     <tr>
       <td>${esc(r.data)}</td>
@@ -1033,7 +1026,7 @@ async function renderEntradas() {
       <td>${r.preco_dolares ? '$ ' + r.preco_dolares.toFixed(2) : '—'}</td>
       <td style="display:flex;gap:4px;">${isAdminE ? `
         <button class="btn btn-primary btn-sm" onclick="openEditEntradaModal(${jsArg(r.id)})">✏️</button>
-        <button class="btn btn-danger btn-sm" onclick="deleteEntrada(${jsArg(r.id)},${jsArg(r.epi_id)},${Number(r.quantidade) || 0})">🗑️</button>
+        ${pode('admin') ? `<button class="btn btn-danger btn-sm" onclick="deleteEntrada(${jsArg(r.id)},${jsArg(r.epi_id)},${Number(r.quantidade) || 0})">🗑️</button>` : ''}
       ` : ''}</td>
     </tr>
   `).join('');
@@ -1096,7 +1089,7 @@ async function renderSaidas() {
   window._saidasData = data || [];
   const body = document.getElementById('saidas-body');
   if (!data?.length) { body.innerHTML = '<tr><td colspan="7" class="empty-state"><div class="empty-icon">🔄</div>Sem saídas registadas</td></tr>'; return; }
-  const isAdminS = currentProfile?.role === 'admin';
+  const isAdminS = pode('admin');
   const entregasVistas = {};
   let html = '';
   (data || []).forEach(r => {
@@ -1240,7 +1233,7 @@ async function loadHistorico() {
     return; 
   }
   document.getElementById('btn-export-hist').style.display = 'inline-flex';
-  if (currentProfile?.role !== 'viewer') document.getElementById('btn-devolucao-hist').style.display = 'inline-flex';
+  if (pode('operador')) document.getElementById('btn-devolucao-hist').style.display = 'inline-flex';
 
   const { data } = await sbFetchAll(() => sb.from('saidas').select('*, epis(nome,tamanho,nsap)').eq('colaborador_id', colabId).order('data', { ascending: false }));
   document.getElementById('hist-summary').style.display = 'block';
@@ -2053,6 +2046,7 @@ async function pedidoCompraExcel() {
 
 // ═══════════════════════════════ EDITAR EPI ═══════════════════════════════
 function openEditEpiModal(id) {
+  const bDel = document.getElementById('btn-delete-epi'); if (bDel) bDel.style.display = pode('admin') ? '' : 'none';
   const e = allEpis.find(x => x.id === id);
   if (!e) return;
   document.getElementById('edit-epi-id').value = e.id;
@@ -2477,7 +2471,7 @@ async function imprimirGuia(entregaId, viaAtual) {
       guiaNum: data[0].guia_numero,
       guiaAno: data[0].guia_ano
     });
-    await sb.from('saidas').update({ via_impressao: viaNum }).eq('entrega_id', entregaId);
+    await marcarVia(entregaId, viaNum);
     renderSaidas();
     return;
   }
@@ -2494,8 +2488,13 @@ async function imprimirGuia(entregaId, viaAtual) {
   });
 
   // Update via_impressao for all saidas in this entrega
-  await sb.from('saidas').update({ via_impressao: viaNum }).eq('entrega_id', entregaId);
+  await marcarVia(entregaId, viaNum);
   renderSaidas();
+}
+
+async function marcarVia(entregaId, viaNum) {
+  const { error } = await sb.rpc('epi_marcar_via', { p_entrega_id: entregaId, p_via: viaNum });
+  if (error && /epi_marcar_via|function/i.test(error.message)) await sb.from('saidas').update({ via_impressao: viaNum }).eq('entrega_id', entregaId);
 }
 
 
@@ -2738,7 +2737,7 @@ async function loadFornecedores() {
 }
 
 function renderFornecedores() {
-  const isAdmin = currentProfile?.role === 'admin';
+  const isAdmin = pode('gestor');
   const body = document.getElementById('fornecedores-body');
   if (!allFornecedores.length) {
     body.innerHTML = '<tr><td colspan="5" class="empty-state"><div class="empty-icon">🏢</div>Sem fornecedores registados</td></tr>';
@@ -2779,7 +2778,7 @@ function openEditFornecedorModal(id) {
   document.getElementById('f-email').value = f.email || '';
   document.getElementById('f-nif').value = f.nif || '';
   document.getElementById('fornecedor-alert').innerHTML = '';
-  document.getElementById('btn-delete-fornecedor').style.display = '';
+  document.getElementById('btn-delete-fornecedor').style.display = pode('admin') ? '' : 'none';
   openModal('modal-novo-fornecedor');
 }
 
