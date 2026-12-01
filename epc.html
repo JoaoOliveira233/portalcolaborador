@@ -161,7 +161,7 @@
     <div id="register-form" style="display:none;">
       <div class="form-group"><label>Nome</label><input type="text" id="reg-nome"></div>
       <div class="form-group"><label>Email</label><input type="email" id="reg-email" autocomplete="email"></div>
-      <div class="form-group"><label>Password</label><input type="password" id="reg-password" autocomplete="new-password"></div>
+      <div class="form-group"><label>Password</label><input type="password" id="reg-password" placeholder="Mínimo 6 caracteres" autocomplete="new-password"></div>
       <button class="btn btn-primary btn-full" onclick="doRegister()">Criar Conta</button>
       <div class="login-switch">Já tem conta? <a onclick="showLogin()">Entrar</a></div>
     </div>
@@ -690,6 +690,7 @@ async function doRegister() {
   const email = document.getElementById('reg-email').value.trim();
   const pw = document.getElementById('reg-password').value;
   if (!nome||!email||!pw) return showAlert('login-alert', 'Preencha todos os campos.', 'error');
+  if (pw.length < 6) return showAlert('login-alert', 'Password deve ter pelo menos 6 caracteres.', 'error');
   const { error } = await sb.auth.signUp({ email, password: pw, options: { data: { nome } } });
   if (error) return showAlert('login-alert', error.message, 'error');
   showAlert('login-alert', 'Registo efetuado! Aguarde aprovacao.', 'success');
