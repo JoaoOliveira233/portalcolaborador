@@ -289,7 +289,7 @@
             <div class="foto-upload-btn" onclick="document.getElementById('foto-input').click()">
               <div style="font-size:28px;margin-bottom:6px;">📷</div>
               <div style="font-size:13px;font-weight:600;">Clique para adicionar fotos</div>
-              <div style="font-size:11px;margin-top:4px;">Máximo 10 fotos · Compressão automática para ≤0.5MB · JPG, PNG, HEIC</div>
+              <div style="font-size:11px;margin-top:4px;">Máximo 12 fotos · Compressão automática para ≤0.5MB · JPG, PNG, HEIC</div>
             </div>
             <div class="foto-upload-progress" id="foto-progress" style="display:none;"></div>
           </div>
@@ -832,7 +832,12 @@ async function criarRelatorio() {
 
 // === ABRIR RELATÓRIO ===
 async function abrirRelatorio(id) {
-  const r = allRelatorios.find(x => x.id === id);
+  // Ler SEMPRE a versão mais recente da base de dados (evita trabalhar sobre dados antigos)
+  const { data: fresco } = await sb.from('relatorios_mensais')
+    .select('*, centros_custo(nome,codigo), profiles(nome)').eq('id', id).single();
+  const _idx = allRelatorios.findIndex(x => x.id === id);
+  if (fresco && _idx >= 0) allRelatorios[_idx] = fresco;
+  const r = fresco || allRelatorios.find(x => x.id === id);
   if (!r) return;
   currentRel = r;
   document.getElementById('edit-title').textContent = MESES[r.mes-1] + ' ' + r.ano + ' — ' + (r.centros_custo?.nome || '');
@@ -1115,11 +1120,11 @@ async function guardarRelatorio() {
     fiscalizacao: document.getElementById('e-fiscal').value.trim()||null,
     horas_homem_trabalhadas: parseFloat(document.getElementById('e-horas').value)||0,
     observacoes: document.getElementById('e-obs').value.trim()||null,
-    fotos: fotosAtuais,
     updated_at: new Date().toISOString()
   };
   const { error } = await sb.from('relatorios_mensais').update(payload).eq('id', currentRel.id);
   if (error) return showAlert('edit-alert', error.message, 'error');
+  await saveFotos();
   const idx = allRelatorios.findIndex(r => r.id === currentRel.id);
   if (idx >= 0) allRelatorios[idx] = { ...allRelatorios[idx], ...payload };
   currentRel = { ...currentRel, ...payload };
@@ -1276,7 +1281,12 @@ async function loadDadosMesPDF(r) {
 }
 
 async function gerarPDFById(id) {
-  const r = allRelatorios.find(x => x.id === id);
+  // Usar sempre a versão mais recente da base de dados
+  const { data: fresco } = await sb.from('relatorios_mensais')
+    .select('*, centros_custo(nome,codigo), profiles(nome)').eq('id', id).single();
+  const _i = allRelatorios.findIndex(x => x.id === id);
+  if (fresco && _i >= 0) allRelatorios[_i] = fresco;
+  const r = fresco || allRelatorios.find(x => x.id === id);
   if (!r) return;
   const dados = await loadDadosMesPDF(r);
   await gerarPDFData(r, dados);
@@ -1836,9 +1846,13 @@ async function fetchAlcoolemiaCC(ccId, select, startISO, endISO) {
 // === REGISTO FOTOGRÁFICO ===
 let fotosAtuais = []; // [{url, path, legenda, width, height}]
 
+// Alterações feitas NESTE computador desde que o relatório foi aberto
+let _fotosLegEditadas = new Set(), _fotosNovas = new Set(), _fotosApagadas = new Set();
+
 async function loadFotos(relId) {
   const r = allRelatorios.find(x => x.id === relId);
-  fotosAtuais = Array.isArray(r?.fotos) ? [...r.fotos] : [];
+  fotosAtuais = Array.isArray(r?.fotos) ? r.fotos.map(f => ({ ...f })) : [];
+  _fotosLegEditadas = new Set(); _fotosNovas = new Set(); _fotosApagadas = new Set();
   await renderFotoGrid();
 }
 
@@ -1875,12 +1889,13 @@ async function renderFotoGrid() {
     </div>`).join('');
 
   // Show/hide upload button based on count
-  uploadArea.style.display = fotosAtuais.length >= 10 ? 'none' : '';
+  uploadArea.style.display = fotosAtuais.length >= 12 ? 'none' : '';
 }
 
 let _legendaTimer = null;
 function updateLegenda(i, val) {
   fotosAtuais[i].legenda = val;
+  _fotosLegEditadas.add(fotosAtuais[i].path);
   // Gravação automática 1 segundo depois de parar de escrever
   clearTimeout(_legendaTimer);
   _legendaTimer = setTimeout(() => { saveFotos(); }, 1000);
@@ -1888,9 +1903,9 @@ function updateLegenda(i, val) {
 
 async function handleFotoUpload(files) {
   if (!currentRel) return;
-  const remaining = 10 - fotosAtuais.length;
+  const remaining = 12 - fotosAtuais.length;
   if (remaining <= 0) {
-    showAlert('foto-alert', 'Máximo de 10 fotos atingido.', 'error');
+    showAlert('foto-alert', 'Máximo de 12 fotos atingido.', 'error');
     return;
   }
 
@@ -1935,6 +1950,7 @@ async function handleFotoUpload(files) {
       if (error) { console.error(error); continue; }
 
       fotosAtuais.push({ path, legenda: '', width: dims.w, height: dims.h });
+      _fotosNovas.add(path);
     } catch(e) {
       console.error('Erro ao processar foto:', e);
     }
@@ -1961,13 +1977,38 @@ async function deleteFoto(i) {
   const foto = fotosAtuais[i];
   try { await sb.storage.from('relatorios-fotos').remove([foto.path]); } catch(e) {}
   fotosAtuais.splice(i, 1);
+  _fotosApagadas.add(foto.path);
   await saveFotos();
   await renderFotoGrid();
 }
 
 async function saveFotos() {
   if (!currentRel) return;
-  await sb.from('relatorios_mensais').update({ fotos: fotosAtuais }).eq('id', currentRel.id);
+  // Fotografar as alterações pendentes e limpar já (o que for escrito durante a gravação fica para a próxima)
+  const edit = _fotosLegEditadas, novas = _fotosNovas, apag = _fotosApagadas;
+  _fotosLegEditadas = new Set(); _fotosNovas = new Set(); _fotosApagadas = new Set();
+  // Partir SEMPRE da versão actual na BD e aplicar só as alterações feitas neste computador
+  const { data: atual } = await sb.from('relatorios_mensais').select('fotos').eq('id', currentRel.id).single();
+  const base = Array.isArray(atual?.fotos) ? atual.fotos : [];
+  const local = new Map(fotosAtuais.map(f => [f.path, f]));
+  let merged = base
+    .filter(f => !apag.has(f.path))
+    .map(f => (edit.has(f.path) && local.has(f.path)) ? { ...f, legenda: local.get(f.path).legenda } : f);
+  const jaExiste = new Set(merged.map(f => f.path));
+  fotosAtuais.forEach(f => { if (novas.has(f.path) && !jaExiste.has(f.path)) merged.push(f); });
+  merged = merged.slice(0, 12);
+  const { error } = await sb.from('relatorios_mensais').update({ fotos: merged }).eq('id', currentRel.id);
+  if (error) {
+    // Repor as alterações pendentes para tentar de novo na próxima gravação
+    edit.forEach(x => _fotosLegEditadas.add(x)); novas.forEach(x => _fotosNovas.add(x)); apag.forEach(x => _fotosApagadas.add(x));
+    showAlert('foto-alert', 'Erro ao gravar fotografias: ' + error.message, 'error'); return;
+  }
+  // Actualizar estado local, mantendo o que foi escrito durante a gravação
+  const localAgora = new Map(fotosAtuais.map(f => [f.path, f]));
+  const mudouLista = merged.length !== fotosAtuais.length || merged.some(f => !localAgora.has(f.path));
+  fotosAtuais = merged.map(f => (_fotosLegEditadas.has(f.path) && localAgora.has(f.path))
+    ? { ...f, legenda: localAgora.get(f.path).legenda } : { ...f });
+  if (mudouLista) await renderFotoGrid();
   const idx = allRelatorios.findIndex(r => r.id === currentRel.id);
   if (idx >= 0) allRelatorios[idx].fotos = fotosAtuais;
   currentRel.fotos = fotosAtuais;
