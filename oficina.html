@@ -793,6 +793,11 @@ async function sbFetchAll(build) {
   return { data: all, error };
 }
 
+// Segurança: mostrar texto da base de dados como texto, nunca como código HTML
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+// Segurança: valor seguro para usar como argumento dentro de onclick="..."
+function jsArg(s) { return esc(JSON.stringify(String(s ?? ''))); }
+
 const SUPABASE_URL = 'https://qumkxsztptvpgqywenmd.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF1bWt4c3p0cHR2cGdxeXdlbm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ1OTAwMzIsImV4cCI6MjA5MDE2NjAzMn0.gxewTnfX-DxXWPIsb8rTbKvDng-jRI21bo8LOCbNzrI';
 const { createClient } = supabase;
@@ -1074,7 +1079,7 @@ function renderDashboard() {
       return `<div class="alert-card ${atrasado ? 'danger' : 'warn'}">
         <div class="alert-card-icon">${atrasado ? '🔴' : '🟡'}</div>
         <div class="alert-card-text">
-          <strong>${a.v.codigo} — ${a.label}</strong>
+          <strong>${esc(a.v.codigo)} — ${esc(a.label)}</strong>
           <span>${label}</span>
         </div>
       </div>`;
@@ -1102,8 +1107,8 @@ function renderDashboard() {
       }
       if (!falta.length) return '';
       return `<div class="alert-card danger"><div class="alert-card-icon">🚨</div>
-        <div class="alert-card-text"><strong>${v.codigo} — ${v.marca || ''} ${v.modelo || ''}</strong>
-        <span>Falta: ${falta.join(', ')}</span></div></div>`;
+        <div class="alert-card-text"><strong>${esc(v.codigo)} — ${esc(v.marca || '')} ${esc(v.modelo || '')}</strong>
+        <span>Falta: ${esc(falta.join(', '))}</span></div></div>`;
     }).filter(Boolean).join('');
     if (!dashSeg.innerHTML) dashSeg.innerHTML = '<div class="empty-state" style="padding:20px;"><div class="empty-icon">✅</div>Sem alertas</div>';
   }
@@ -1120,7 +1125,7 @@ function renderDashboard() {
       const lbl = (viat?.codigo || '?') + (viat?.matricula ? ' — ' + viat.matricula : '');
       const uc = urgClasses[r.urgencia] || 'info';
       const ui = r.urgencia === 'critico' ? '🔴' : r.urgencia === 'urgente' ? '🟡' : '🔵';
-      return '<div class="alert-card ' + uc + '"><div class="alert-card-icon">' + ui + '</div><div class="alert-card-text"><strong>' + lbl + '</strong><span>' + (r.created_at||'').slice(0,10) + ' · ' + r.urgencia + '</span></div><button class="btn btn-outline btn-sm" onclick="navigate(\'requisicoes\')">Ver</button></div>';
+      return '<div class="alert-card ' + uc + '"><div class="alert-card-icon">' + ui + '</div><div class="alert-card-text"><strong>' + esc(lbl) + '</strong><span>' + esc((r.created_at||'').slice(0,10)) + ' · ' + esc(r.urgencia) + '</span></div><button class="btn btn-outline btn-sm" onclick="navigate(\'requisicoes\')">Ver</button></div>';
     }).join('');
   }
 
@@ -1137,7 +1142,7 @@ function renderDashboard() {
   } else {
     dashCond.innerHTML = sorted.map(([nome, count], i) => `
       <div class="alert-card info" style="justify-content:space-between;">
-        <div class="alert-card-text"><strong>${i+1}. ${nome}</strong></div>
+        <div class="alert-card-text"><strong>${i+1}. ${esc(nome)}</strong></div>
         <span class="badge badge-red">${count} OT${count > 1 ? 's' : ''}</span>
       </div>`).join('');
   }
@@ -1172,18 +1177,18 @@ function renderViaturas() {
     const segIcon = segOk ? '✅' : '⚠️';
 
     return `<tr>
-      <td><strong style="cursor:pointer;color:var(--navy);text-decoration:underline;" onclick="openViaturaDetalhe('${v.id}')">${v.codigo}</strong></td>
-      <td>${tipoViatura[v.tipo] || v.tipo}</td>
-      <td>${(v.marca||'') + ' ' + (v.modelo||'')}</td>
-      <td>${v.matricula || '—'}</td>
-      <td>${v.localizacao || '—'}</td>
-      <td>${v.colaboradores?.nome || '—'}</td>
-      <td><span class="badge ${bc}">${bl}</span></td>
+      <td><strong style="cursor:pointer;color:var(--navy);text-decoration:underline;" onclick="openViaturaDetalhe(${jsArg(v.id)})">${esc(v.codigo)}</strong></td>
+      <td>${esc(tipoViatura[v.tipo] || v.tipo)}</td>
+      <td>${esc((v.marca||'') + ' ' + (v.modelo||''))}</td>
+      <td>${esc(v.matricula || '—')}</td>
+      <td>${esc(v.localizacao || '—')}</td>
+      <td>${esc(v.colaboradores?.nome || '—')}</td>
+      <td><span class="badge ${bc}">${esc(bl)}</span></td>
       <td style="font-size:18px;text-align:center;">${docIcon}</td>
       <td style="font-size:18px;text-align:center;">${segIcon}</td>
       <td style="display:flex;gap:4px;">
-        ${isSuperAdmin ? `<button class="btn btn-outline btn-sm" onclick="openEditViaturaModal('${v.id}')">✏️</button>` : ''}
-        <button class="btn btn-outline btn-sm" onclick="openViaturaDetalhe('${v.id}')">👁️</button>
+        ${isSuperAdmin ? `<button class="btn btn-outline btn-sm" onclick="openEditViaturaModal(${jsArg(v.id)})">✏️</button>` : ''}
+        <button class="btn btn-outline btn-sm" onclick="openViaturaDetalhe(${jsArg(v.id)})">👁️</button>
       </td>
     </tr>`;
   }).join('');
@@ -1217,7 +1222,7 @@ function openNovaViaturaModal() {
 
   // Populate motorista
   const sel = document.getElementById('v-motorista');
-  sel.innerHTML = '<option value="">-- Nenhum --</option>' + allColabs.map(c => `<option value="${c.id}">${c.nome}</option>`).join('');
+  sel.innerHTML = '<option value="">-- Nenhum --</option>' + allColabs.map(c => `<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join('');
 
   // Populate extintores
   populateExtintoresSelect();
@@ -1235,7 +1240,7 @@ function populateExtintoresSelect() {
   });
   sel.innerHTML = '<option value="">-- Selecionar Extintor --</option>' + available.map(i => {
     const statusIcon = i.estado === 'activo' ? '✅' : '⚠️';
-    return `<option value="${i.id}" ${i.id === curViatura?.extintor_id ? 'selected' : ''}>${statusIcon} ${i.epcs?.nome || '?'} [${i.codigo}] — ${i.locais?.nome || '?'}</option>`;
+    return `<option value="${esc(i.id)}" ${esc(i.id === curViatura?.extintor_id ? 'selected' : '')}>${statusIcon} ${esc(i.epcs?.nome || '?')} [${esc(i.codigo)}] — ${esc(i.locais?.nome || '?')}</option>`;
   }).join('');
 }
 
@@ -1259,7 +1264,7 @@ function openEditViaturaModal(id) {
 
   // Motorista
   const sel = document.getElementById('v-motorista');
-  sel.innerHTML = '<option value="">-- Nenhum --</option>' + allColabs.map(c => `<option value="${c.id}" ${c.id === v.motorista_id ? 'selected' : ''}>${c.nome}</option>`).join('');
+  sel.innerHTML = '<option value="">-- Nenhum --</option>' + allColabs.map(c => `<option value="${esc(c.id)}" ${esc(c.id === v.motorista_id ? 'selected' : '')}>${esc(c.nome)}</option>`).join('');
 
   // Segurança
   document.getElementById('v-chave-rodas').checked = v.tem_chave_rodas || false;
@@ -1433,7 +1438,7 @@ function openViaturaDetalhe(id) {
     ['Próx. Revisão (km)', v.km_proxima_revisao ? v.km_proxima_revisao.toLocaleString('pt-PT') + ' km' : '—'],
     ['Horas Actuais', v.horas_actuais ? v.horas_actuais.toLocaleString('pt-PT') + ' h' : '—'],
     ['Próx. Revisão (h)', v.horas_proxima_revisao ? v.horas_proxima_revisao.toLocaleString('pt-PT') + ' h' : '—']
-  ].map(([l,v2]) => `<div><span style="font-size:11px;color:var(--gray-400);font-weight:600;text-transform:uppercase;">${l}</span><br><strong>${v2}</strong></div>`).join('');
+  ].map(([l,v2]) => `<div><span style="font-size:11px;color:var(--gray-400);font-weight:600;text-transform:uppercase;">${l}</span><br><strong>${l === 'Estado' ? v2 : esc(v2)}</strong></div>`).join('');
 
   // Documentos
   function docItem(label, has, validade) {
@@ -1443,7 +1448,7 @@ function openViaturaDetalhe(id) {
     const diff = Math.ceil((d - hoje) / 86400000);
     const cls = diff < 0 ? 'exp' : diff <= 30 ? 'warn' : 'ok';
     const icon = diff < 0 ? '🔴' : diff <= 30 ? '🟡' : '✅';
-    return `<div class="doc-item ${cls}"><label>${label}</label><span class="doc-status">${icon}</span><small style="display:block;font-size:11px;">${validade} (${diff < 0 ? 'expirou há '+Math.abs(diff)+' dias' : diff + ' dias'})</small></div>`;
+    return `<div class="doc-item ${cls}"><label>${label}</label><span class="doc-status">${icon}</span><small style="display:block;font-size:11px;">${esc(validade)} (${diff < 0 ? 'expirou há '+Math.abs(diff)+' dias' : diff + ' dias'})</small></div>`;
   }
   if (v.tem_documento_unico) {
     document.getElementById('vd-docs').innerHTML = docItem('📄 Documento Único', true, null);
@@ -1468,7 +1473,7 @@ function openViaturaDetalhe(id) {
   document.getElementById('vd-seg').innerHTML = segItems.map(([label, has, info]) => {
     const cls = has ? (info && info.includes('danificado') ? 'warn' : 'ok') : 'exp';
     const icon = has ? (info && (info.includes('danificado') || info.includes('manutencao')) ? '⚠️' : '✅') : '❌';
-    return `<div class="doc-item ${cls}" style="min-width:160px;"><label>${label}</label><span class="doc-status">${icon}</span>${info ? `<small style="display:block;font-size:11px;color:var(--gray-600);">${info}</small>` : ''}</div>`;
+    return `<div class="doc-item ${cls}" style="min-width:160px;"><label>${label}</label><span class="doc-status">${icon}</span>${info ? `<small style="display:block;font-size:11px;color:var(--gray-600);">${esc(info)}</small>` : ''}</div>`;
   }).join('');
 
   // OTs
@@ -1478,12 +1483,12 @@ function openViaturaDetalhe(id) {
   else {
     const estadoOT = { aberta: 'badge-blue', em_curso: 'badge-orange', concluida: 'badge-green' };
     otBody.innerHTML = ots.map(o => `<tr>
-      <td><strong>#${o.numero}</strong></td>
-      <td>${o.data_abertura || '—'}</td>
-      <td>${o.tipo}</td>
-      <td>${o.mecanico?.nome || '—'}</td>
-      <td><span class="badge ${estadoOT[o.estado] || 'badge-gray'}">${o.estado}</span></td>
-      <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${o.descricao || '—'}</td>
+      <td><strong>#${esc(o.numero)}</strong></td>
+      <td>${esc(o.data_abertura || '—')}</td>
+      <td>${esc(o.tipo)}</td>
+      <td>${esc(o.mecanico?.nome || '—')}</td>
+      <td><span class="badge ${estadoOT[o.estado] || 'badge-gray'}">${esc(o.estado)}</span></td>
+      <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(o.descricao || '—')}</td>
     </tr>`).join('');
   }
   openModal('modal-viatura-detalhe');
@@ -1501,17 +1506,17 @@ function renderRequisicoes() {
   let lista = isAdmin ? allRequisicoes : allRequisicoes.filter(r => r.criado_por === currentProfile?.id || r.estado === 'pendente');
   if (filtro) lista = lista.filter(r => r.estado === filtro);
   if (!lista.length) { body.innerHTML = '<tr><td colspan="8" class="empty-state"><div class="empty-icon">📋</div>Sem requisições</td></tr>'; return; }
-  body.innerHTML = lista.map(r => `<tr style="cursor:pointer;" onclick="openReqDetalhe('${r.id}')">
-    <td>${r.created_at?.slice(0,10) || '—'}</td>
-    <td>${r.viaturas?.codigo || '—'}</td>
-    <td>${r.colaboradores?.nome || '—'}</td>
-    <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${r.descricao || '—'}</td>
-    <td><span class="badge ${urgBadge[r.urgencia] || 'badge-gray'}">${r.urgencia}</span></td>
-    <td><span class="badge ${estadoReqBadge[r.estado] || 'badge-gray'}">${r.estado}</span></td>
-    <td>${r.profiles?.nome || '—'}</td>
+  body.innerHTML = lista.map(r => `<tr style="cursor:pointer;" onclick="openReqDetalhe(${jsArg(r.id)})">
+    <td>${esc(r.created_at?.slice(0,10) || '—')}</td>
+    <td>${esc(r.viaturas?.codigo || '—')}</td>
+    <td>${esc(r.colaboradores?.nome || '—')}</td>
+    <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(r.descricao || '—')}</td>
+    <td><span class="badge ${urgBadge[r.urgencia] || 'badge-gray'}">${esc(r.urgencia)}</span></td>
+    <td><span class="badge ${estadoReqBadge[r.estado] || 'badge-gray'}">${esc(r.estado)}</span></td>
+    <td>${esc(r.profiles?.nome || '—')}</td>
     <td style="display:flex;gap:4px;" onclick="event.stopPropagation()">
-      ${isAdmin && r.estado !== 'concluida' ? `<button class="btn btn-success btn-sm" onclick="concluirReq('${r.id}')">✓ Concluir</button>` : ''}
-      ${isAdmin ? `<button class="btn btn-danger btn-sm" onclick="deleteReq('${r.id}')">🗑️</button>` : ''}
+      ${isAdmin && r.estado !== 'concluida' ? `<button class="btn btn-success btn-sm" onclick="concluirReq(${jsArg(r.id)})">✓ Concluir</button>` : ''}
+      ${isAdmin ? `<button class="btn btn-danger btn-sm" onclick="deleteReq(${jsArg(r.id)})">🗑️</button>` : ''}
     </td>
   </tr>`).join('');
 }
@@ -1523,9 +1528,9 @@ function openNovaReqModal() {
   document.getElementById('r-urgencia').value = 'normal';
   document.getElementById('req-alert').innerHTML = '';
   const vs = document.getElementById('r-viatura');
-  vs.innerHTML = '<option value="">-- Selecionar --</option>' + allViaturas.map(v => `<option value="${v.id}">${v.codigo} ${v.matricula ? '('+v.matricula+')' : ''}</option>`).join('');
+  vs.innerHTML = '<option value="">-- Selecionar --</option>' + allViaturas.map(v => `<option value="${esc(v.id)}">${esc(v.codigo)} ${esc(v.matricula ? '('+v.matricula+')' : '')}</option>`).join('');
   const cs = document.getElementById('r-condutor');
-  cs.innerHTML = '<option value="">-- Nenhum --</option>' + allColabs.map(c => `<option value="${c.id}">${c.nome}</option>`).join('');
+  cs.innerHTML = '<option value="">-- Nenhum --</option>' + allColabs.map(c => `<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join('');
   openModal('modal-req');
 }
 
@@ -1577,18 +1582,18 @@ function renderOTs() {
   body.innerHTML = lista.map(o => {
     const segOk = o.vr_chave_rodas && o.vr_macaco && o.vr_triangulo && o.vr_extintor;
     const segIcon = segOk ? '✅' : '⚠️';
-    return `<tr style="cursor:pointer;" onclick="openOTDetalhe('${o.id}')">
-      <td><strong>#${o.numero}</strong></td>
-      <td>${o.data_abertura || '—'}</td>
-      <td>${o.viaturas?.codigo || '—'}</td>
-      <td>${o.condutor?.nome || '—'}</td>
-      <td>${tipoOTLabel[o.tipo] || o.tipo}</td>
-      <td>${o.mecanico?.nome || '—'}</td>
-      <td><span class="badge ${estadoOTBadge[o.estado] || 'badge-gray'}">${o.estado}</span></td>
+    return `<tr style="cursor:pointer;" onclick="openOTDetalhe(${jsArg(o.id)})">
+      <td><strong>#${esc(o.numero)}</strong></td>
+      <td>${esc(o.data_abertura || '—')}</td>
+      <td>${esc(o.viaturas?.codigo || '—')}</td>
+      <td>${esc(o.condutor?.nome || '—')}</td>
+      <td>${esc(tipoOTLabel[o.tipo] || o.tipo)}</td>
+      <td>${esc(o.mecanico?.nome || '—')}</td>
+      <td><span class="badge ${estadoOTBadge[o.estado] || 'badge-gray'}">${esc(o.estado)}</span></td>
       <td style="text-align:center;">${segIcon}</td>
       <td style="display:flex;gap:4px;" onclick="event.stopPropagation()">
-        ${isAdmin ? `<button class="btn btn-outline btn-sm" onclick="openEditOTModal('${o.id}')">✏️</button>` : ''}
-        <button class="btn btn-outline btn-sm" onclick="pdfOT('${o.id}')">📄</button>
+        ${isAdmin ? `<button class="btn btn-outline btn-sm" onclick="openEditOTModal(${jsArg(o.id)})">✏️</button>` : ''}
+        <button class="btn btn-outline btn-sm" onclick="pdfOT(${jsArg(o.id)})">📄</button>
       </td>
     </tr>`;
   }).join('');
@@ -1599,20 +1604,20 @@ function populateOTDropdowns() {
   const vs = document.getElementById('ot-viatura');
   const curId = document.getElementById('ot-id').value;
   const cur = curId ? allOTs.find(o => o.id === curId) : null;
-  vs.innerHTML = '<option value="">-- Selecionar --</option>' + allViaturas.map(v => `<option value="${v.id}" ${v.id === cur?.viatura_id ? 'selected' : ''}>${v.codigo} ${v.matricula ? '('+v.matricula+')' : ''}</option>`).join('');
+  vs.innerHTML = '<option value="">-- Selecionar --</option>' + allViaturas.map(v => `<option value="${esc(v.id)}" ${esc(v.id === cur?.viatura_id ? 'selected' : '')}>${esc(v.codigo)} ${esc(v.matricula ? '('+v.matricula+')' : '')}</option>`).join('');
 
   // Condutores
   const cs = document.getElementById('ot-condutor');
-  cs.innerHTML = '<option value="">-- Nenhum --</option>' + allColabs.map(c => `<option value="${c.id}" ${c.id === cur?.condutor_id ? 'selected' : ''}>${c.nome}</option>`).join('');
+  cs.innerHTML = '<option value="">-- Nenhum --</option>' + allColabs.map(c => `<option value="${esc(c.id)}" ${esc(c.id === cur?.condutor_id ? 'selected' : '')}>${esc(c.nome)}</option>`).join('');
 
   // Mecânicos
   const ms = document.getElementById('ot-mecanico');
-  ms.innerHTML = '<option value="">-- Nenhum --</option>' + allColabs.map(c => `<option value="${c.id}" ${c.id === cur?.mecanico_id ? 'selected' : ''}>${c.nome}</option>`).join('');
+  ms.innerHTML = '<option value="">-- Nenhum --</option>' + allColabs.map(c => `<option value="${esc(c.id)}" ${esc(c.id === cur?.mecanico_id ? 'selected' : '')}>${esc(c.nome)}</option>`).join('');
 
   // Requisições pendentes
   const rs = document.getElementById('ot-requisicao');
   const pendReqs = allRequisicoes.filter(r => r.estado === 'pendente' || r.id === cur?.requisicao_id);
-  rs.innerHTML = '<option value="">-- Nenhuma --</option>' + pendReqs.map(r => `<option value="${r.id}" ${r.id === cur?.requisicao_id ? 'selected' : ''}>${r.viaturas?.codigo || '?'} — ${r.descricao?.substring(0,50)} (${r.urgencia})</option>`).join('');
+  rs.innerHTML = '<option value="">-- Nenhuma --</option>' + pendReqs.map(r => `<option value="${esc(r.id)}" ${esc(r.id === cur?.requisicao_id ? 'selected' : '')}>${esc(r.viaturas?.codigo || '?')} — ${esc(r.descricao?.substring(0,50))} (${esc(r.urgencia)})</option>`).join('');
 }
 
 function openNovaOTModal() {
@@ -1710,7 +1715,7 @@ function addPecaRow(pecaId, qty, rowId) {
   div.innerHTML = `
     <select class="peca-select" style="flex:2;padding:8px 10px;border:1.5px solid var(--gray-200);border-radius:var(--radius-sm);font-size:13px;">
       <option value="">-- Selecionar Peça --</option>
-      ${allPecas.map(p => `<option value="${p.id}" ${p.id === pecaId ? 'selected' : ''}>${p.referencia ? '['+p.referencia+'] ' : ''}${p.nome} (Stock: ${p.stock_atual})</option>`).join('')}
+      ${allPecas.map(p => `<option value="${esc(p.id)}" ${esc(p.id === pecaId ? 'selected' : '')}>${esc(p.referencia ? '['+p.referencia+'] ' : '')}${esc(p.nome)} (Stock: ${esc(p.stock_atual)})</option>`).join('')}
     </select>
     <input type="number" class="peca-qty" min="1" value="${qty || 1}" style="flex:0.5;padding:8px 10px;border:1.5px solid var(--gray-200);border-radius:var(--radius-sm);">
     <button class="btn btn-danger btn-sm" onclick="this.parentElement.remove()">✕</button>`;
@@ -1877,14 +1882,14 @@ function renderPecas() {
     const badge = p.stock_atual === 0 ? 'badge-red' : baixo ? 'badge-yellow' : 'badge-green';
     const label = p.stock_atual === 0 ? 'Esgotado' : baixo ? 'Stock Baixo' : 'OK';
     return `<tr>
-      <td>${p.referencia || '—'}</td>
-      <td><strong>${p.nome}</strong></td>
-      <td style="font-size:12px;color:var(--gray-400);">${p.descricao || '—'}</td>
-      <td><strong style="color:${baixo ? 'var(--danger)' : 'inherit'}">${p.stock_atual}</strong></td>
-      <td>${p.stock_minimo}</td>
+      <td>${esc(p.referencia || '—')}</td>
+      <td><strong>${esc(p.nome)}</strong></td>
+      <td style="font-size:12px;color:var(--gray-400);">${esc(p.descricao || '—')}</td>
+      <td><strong style="color:${baixo ? 'var(--danger)' : 'inherit'}">${esc(p.stock_atual)}</strong></td>
+      <td>${esc(p.stock_minimo)}</td>
       <td><span class="badge ${badge}">${label}</span></td>
-      <td>${p.fornecedor || '—'}</td>
-      <td>${isAdmin ? `<button class="btn btn-outline btn-sm" onclick="openEditPecaModal('${p.id}')">✏️ Editar</button>` : ''}</td>
+      <td>${esc(p.fornecedor || '—')}</td>
+      <td>${isAdmin ? `<button class="btn btn-outline btn-sm" onclick="openEditPecaModal(${jsArg(p.id)})">✏️ Editar</button>` : ''}</td>
     </tr>`;
   }).join('');
 }
@@ -1951,7 +1956,7 @@ async function deletePeca() {
 function renderHistoricoCondutor() {
   const body = document.getElementById('hist-cond-body');
   const sel = document.getElementById('filter-condutor');
-  sel.innerHTML = '<option value="">Todos os condutores</option>' + allColabs.map(c => `<option value="${c.id}">${c.nome}</option>`).join('');
+  sel.innerHTML = '<option value="">Todos os condutores</option>' + allColabs.map(c => `<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join('');
   const filtroId = sel.value;
   const grouped = {};
   allOTs.filter(o => o.condutor_id && (!filtroId || o.condutor_id === filtroId)).forEach(o => {
@@ -1967,10 +1972,10 @@ function renderHistoricoCondutor() {
   body.innerHTML = sorted.map(c => {
     const topTipo = Object.entries(c.tipos).sort((a,b) => b[1]-a[1])[0];
     return `<tr>
-      <td><strong>${c.nome}</strong></td>
-      <td><span class="badge badge-red">${c.total}</span></td>
-      <td>${topTipo ? tipoOTLabel[topTipo[0]] + ' ('+topTipo[1]+')' : '—'}</td>
-      <td>${c.ultima || '—'}</td>
+      <td><strong>${esc(c.nome)}</strong></td>
+      <td><span class="badge badge-red">${esc(c.total)}</span></td>
+      <td>${esc(topTipo ? tipoOTLabel[topTipo[0]] + ' ('+topTipo[1]+')' : '—')}</td>
+      <td>${esc(c.ultima || '—')}</td>
     </tr>`;
   }).join('');
 }
@@ -1979,7 +1984,7 @@ function renderHistorico() {
   const body = document.getElementById('hist-body');
   const selV = document.getElementById('filter-hist-viatura');
   const currentVal = selV.value;
-  selV.innerHTML = '<option value="">Todas as viaturas</option>' + allViaturas.map(v => `<option value="${v.id}">${v.codigo}</option>`).join('');
+  selV.innerHTML = '<option value="">Todas as viaturas</option>' + allViaturas.map(v => `<option value="${esc(v.id)}">${esc(v.codigo)}</option>`).join('');
   if (currentVal) selV.value = currentVal;
   const filtroV = selV.value;
   const filtroT = document.getElementById('filter-hist-tipo').value;
@@ -1988,13 +1993,13 @@ function renderHistorico() {
   if (filtroT) lista = lista.filter(o => o.tipo === filtroT);
   if (!lista.length) { body.innerHTML = '<tr><td colspan="7" class="empty-state"><div class="empty-icon">📚</div>Sem OTs concluídas</td></tr>'; return; }
   body.innerHTML = lista.map(o => `<tr>
-    <td><strong>#${o.numero}</strong></td>
-    <td>${o.data_abertura || '—'}</td>
-    <td>${o.viaturas?.codigo || '—'}</td>
-    <td>${o.condutor?.nome || '—'}</td>
-    <td>${tipoOTLabel[o.tipo] || o.tipo}</td>
-    <td>${o.mecanico?.nome || '—'}</td>
-    <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${o.descricao || '—'}</td>
+    <td><strong>#${esc(o.numero)}</strong></td>
+    <td>${esc(o.data_abertura || '—')}</td>
+    <td>${esc(o.viaturas?.codigo || '—')}</td>
+    <td>${esc(o.condutor?.nome || '—')}</td>
+    <td>${esc(tipoOTLabel[o.tipo] || o.tipo)}</td>
+    <td>${esc(o.mecanico?.nome || '—')}</td>
+    <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(o.descricao || '—')}</td>
   </tr>`).join('');
 }
 
@@ -2153,7 +2158,7 @@ function openReqDetalhe(id) {
     ['Urgência', urgLabel[r.urgencia] || r.urgencia],
     ['Estado', estLabel[r.estado] || r.estado],
     ['Criado por', r.profiles?.nome || '—']
-  ].map(([l,v]) => `<div><span style="font-size:11px;color:var(--gray-400);font-weight:600;text-transform:uppercase;">${l}</span><br><strong>${v}</strong></div>`).join('');
+  ].map(([l,v]) => `<div><span style="font-size:11px;color:var(--gray-400);font-weight:600;text-transform:uppercase;">${l}</span><br><strong>${esc(v)}</strong></div>`).join('');
 
   if (isAdmin) {
     // Admin: full edit
@@ -2162,9 +2167,9 @@ function openReqDetalhe(id) {
     if (r.estado !== 'concluida') document.getElementById('btn-rd-concluir').style.display = '';
     // Populate fields
     const vs = document.getElementById('rd-viatura');
-    vs.innerHTML = '<option value="">-- Selecionar --</option>' + allViaturas.map(v => `<option value="${v.id}" ${v.id === r.viatura_id ? 'selected' : ''}>${v.codigo}${v.matricula ? ' ('+v.matricula+')' : ''}</option>`).join('');
+    vs.innerHTML = '<option value="">-- Selecionar --</option>' + allViaturas.map(v => `<option value="${esc(v.id)}" ${esc(v.id === r.viatura_id ? 'selected' : '')}>${esc(v.codigo)}${esc(v.matricula ? ' ('+v.matricula+')' : '')}</option>`).join('');
     const cs = document.getElementById('rd-condutor');
-    cs.innerHTML = '<option value="">-- Nenhum --</option>' + allColabs.map(c => `<option value="${c.id}" ${c.id === r.condutor_id ? 'selected' : ''}>${c.nome}</option>`).join('');
+    cs.innerHTML = '<option value="">-- Nenhum --</option>' + allColabs.map(c => `<option value="${esc(c.id)}" ${esc(c.id === r.condutor_id ? 'selected' : '')}>${esc(c.nome)}</option>`).join('');
     document.getElementById('rd-urgencia').value = r.urgencia || 'normal';
     document.getElementById('rd-estado').value = r.estado || 'pendente';
     document.getElementById('rd-descricao-edit').value = r.descricao || '';
@@ -2332,8 +2337,8 @@ function openOTDetalhe(id) {
     ['Condutor', o.condutor?.nome || '—'],
     ['Tipo', tipoOTLabel[o.tipo] || o.tipo],
     ['Mecânico', o.mecanico?.nome || '—'],
-    ['Estado', '<span class="badge ' + (estadoBadge[o.estado]||'badge-gray') + '">' + o.estado + '</span>']
-  ].map(([l,v]) => '<div><span style="font-size:11px;color:var(--gray-400);font-weight:600;text-transform:uppercase;">' + l + '</span><br><strong>' + v + '</strong></div>').join('');
+    ['Estado', '<span class="badge ' + (estadoBadge[o.estado]||'badge-gray') + '">' + esc(o.estado) + '</span>']
+  ].map(([l,v]) => '<div><span style="font-size:11px;color:var(--gray-400);font-weight:600;text-transform:uppercase;">' + l + '</span><br><strong>' + (l === 'Estado' ? v : esc(v)) + '</strong></div>').join('');
 
   document.getElementById('otd-descricao').textContent = o.descricao || '—';
 
@@ -2363,7 +2368,7 @@ function openOTDetalhe(id) {
     pecasBody.innerHTML = '<tr><td colspan="3" class="empty-state">Sem peças registadas</td></tr>';
   } else {
     pecasBody.innerHTML = pecasDaOT.map(p =>
-      '<tr><td><strong>' + (p.pecas?.nome || '—') + '</strong></td><td>' + (p.pecas?.referencia || '—') + '</td><td>' + p.quantidade + '</td></tr>'
+      '<tr><td><strong>' + esc(p.pecas?.nome || '—') + '</strong></td><td>' + esc(p.pecas?.referencia || '—') + '</td><td>' + esc(p.quantidade) + '</td></tr>'
     ).join('');
   }
 
@@ -2379,7 +2384,7 @@ function pdfHistoricoViatura() {
   if (!viaturaId) {
     const sel = document.getElementById('modal-pick-viatura-sel');
     sel.innerHTML = '<option value="">-- Seleccionar Viatura --</option>' + 
-      allViaturas.map(v => '<option value="' + v.id + '">' + v.codigo + (v.matricula ? ' (' + v.matricula + ')' : '') + (v.marca ? ' — ' + v.marca + ' ' + (v.modelo||'') : '') + '</option>').join('');
+      allViaturas.map(v => '<option value="' + esc(v.id) + '">' + esc(v.codigo + (v.matricula ? ' (' + v.matricula + ')' : '') + (v.marca ? ' — ' + v.marca + ' ' + (v.modelo||'') : '')) + '</option>').join('');
     openModal('modal-pick-viatura');
     return;
   }
