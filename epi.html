@@ -8,6 +8,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>EPIs — Portal do Colaborador</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.3/dist/umd/supabase.min.js"></script>
+  <script src="sessao.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -783,14 +784,6 @@ let allColabs = [];
 (async () => {
   const { data } = await sb.auth.getSession();
   if (data?.session?.user) {
-    // Check if session is older than 30 minutes
-    const loginTime = localStorage.getItem('eip_login_time');
-    const now = Date.now();
-    if (loginTime && (now - parseInt(loginTime)) > 30 * 60 * 1000) {
-      await sb.auth.signOut();
-      localStorage.removeItem('eip_login_time');
-      return;
-    }
     currentUser = data.session.user;
     await loadProfile();
   }
@@ -816,7 +809,6 @@ async function doLogin() {
   if (error) return showAlert('login-alert', error.message, 'error');
   if (data?.user) { 
     currentUser = data.user; 
-    localStorage.setItem('eip_login_time', Date.now().toString());
     await loadProfile(); 
   }
 }
@@ -835,7 +827,6 @@ async function doRegister() {
 
 async function doLogout() {
   await sb.auth.signOut();
-  localStorage.removeItem('eip_login_time');
   currentUser = null;
   currentProfile = null;
   document.getElementById('login-screen').style.display = 'flex';

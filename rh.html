@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.3/dist/umd/supabase.min.js"></script>
+  <script src="sessao.js"></script>
   <style>
     :root {
       --navy: #1b2a4a; --navy-dark: #111d33; --red: #c8102e;
@@ -238,10 +239,6 @@ const roleLabels = {"admin":"Administrador","tqs":"Técnico QSA","apontador":"Ap
 (async () => {
   const { data } = await sb.auth.getSession();
   if (data?.session?.user) {
-    const loginTime = localStorage.getItem('eip_login_time');
-    if (loginTime && (Date.now() - parseInt(loginTime)) > 30 * 60 * 1000) {
-      await sb.auth.signOut(); localStorage.removeItem('eip_login_time'); return;
-    }
     currentUser = data.session.user;
     await loadProfile();
   }
@@ -253,11 +250,11 @@ async function doLogin() {
   if (!email || !pw) return showAlert('login-alert', 'Preencha email e password.', 'error');
   const { data, error } = await sb.auth.signInWithPassword({ email, password: pw });
   if (error) return showAlert('login-alert', error.message, 'error');
-  if (data?.user) { currentUser = data.user; localStorage.setItem('eip_login_time', Date.now().toString()); await loadProfile(); }
+  if (data?.user) { currentUser = data.user; await loadProfile(); }
 }
 
 async function doLogout() {
-  await sb.auth.signOut(); localStorage.removeItem('eip_login_time');
+  await sb.auth.signOut();
   currentUser = null; currentProfile = null;
   document.getElementById('login-screen').style.display = 'flex';
   document.getElementById('app-screen').style.display = 'none';

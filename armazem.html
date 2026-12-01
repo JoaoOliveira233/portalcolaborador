@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.3/dist/umd/supabase.min.js"></script>
+  <script src="sessao.js"></script>
   <style>
     :root {
       --red: #c8102e; --navy: #1b2a4a; --navy-light: #243358; --navy-dark: #0f1a2e;
@@ -1038,8 +1039,6 @@ function miniTable(cols, rows, empty = 'Nada a mostrar') {
   try {
     const { data } = await sb.auth.getSession();
     if (data?.session?.user) {
-      const t = localStorage.getItem('eip_login_time');
-      if (t && (Date.now() - parseInt(t)) > 30 * 60 * 1000) { await sb.auth.signOut(); localStorage.removeItem('eip_login_time'); return; }
       currentUser = data.session.user;
       await loadProfile();
     }
@@ -1053,13 +1052,13 @@ async function doLogin() {
   try {
     const { data, error } = await sb.auth.signInWithPassword({ email, password: pw });
     if (error) throw error;
-    currentUser = data.user; localStorage.setItem('eip_login_time', Date.now().toString());
+    currentUser = data.user;
     await loadProfile();
   } catch (e) { showAlert('login-alert', errText(e)); }
   loading(false);
 }
 async function doLogout() {
-  await sb.auth.signOut(); localStorage.removeItem('eip_login_time');
+  await sb.auth.signOut();
   location.reload();
 }
 async function loadProfile() {
