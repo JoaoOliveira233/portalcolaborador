@@ -287,7 +287,7 @@
       <div class="page" id="page-viaturas">
         <div class="page-header">
           <div><div class="page-title">Viaturas e Equipamentos</div><div class="page-subtitle">Gestão de frota e equipamentos</div></div>
-          <button class="btn btn-primary superadmin-only" onclick="openNovaViaturaModal()">+ Adicionar</button>
+          <button class="btn btn-primary admin-only" onclick="openNovaViaturaModal()">+ Adicionar</button>
         </div>
         <div class="table-card">
           <div class="table-toolbar">
@@ -321,7 +321,7 @@
       <div class="page" id="page-requisicoes">
         <div class="page-header">
           <div><div class="page-title">Requisições à Oficina</div><div class="page-subtitle">Pedidos de intervenção</div></div>
-          <button class="btn btn-primary" onclick="openNovaReqModal()">+ Nova Requisição</button>
+          <button class="btn btn-primary oper-only" onclick="openNovaReqModal()">+ Nova Requisição</button>
         </div>
         <div class="table-card">
           <div class="table-toolbar">
@@ -386,7 +386,7 @@
       <div class="page" id="page-pecas">
         <div class="page-header">
           <div><div class="page-title">Peças e Materiais</div><div class="page-subtitle">Controlo de stock</div></div>
-          <button class="btn btn-primary admin-only gestor-only" onclick="openNovaPecaModal()">+ Adicionar Peça</button>
+          <button class="btn btn-primary admin-only" onclick="openNovaPecaModal()">+ Adicionar Peça</button>
         </div>
         <div class="table-card">
           <div class="table-toolbar">
@@ -750,7 +750,7 @@
     </div>
     <div class="modal-footer">
       <button class="btn btn-outline" onclick="closeModal('modal-ot')">Cancelar</button>
-      <button class="btn btn-danger admin-only" id="btn-del-ot" onclick="deleteOT()" style="display:none;">🗑️ Apagar</button>
+      <button class="btn btn-danger superadmin-only" id="btn-del-ot" onclick="deleteOT()" style="display:none;">🗑️ Apagar</button>
       <button class="btn btn-primary" onclick="saveOT()">Guardar OT</button>
     </div>
   </div>
@@ -776,7 +776,7 @@
     </div>
     <div class="modal-footer">
       <button class="btn btn-outline" onclick="closeModal('modal-peca')">Cancelar</button>
-      <button class="btn btn-danger admin-only" id="btn-del-peca" onclick="deletePeca()" style="display:none;">🗑️ Apagar</button>
+      <button class="btn btn-danger superadmin-only" id="btn-del-peca" onclick="deletePeca()" style="display:none;">🗑️ Apagar</button>
       <button class="btn btn-primary" onclick="savePeca()">Guardar</button>
     </div>
   </div>
@@ -864,6 +864,9 @@ const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
 });
 
 let currentProfile = null;
+// Níveis por módulo (página Utilizadores): Consulta < Operador (cria requisições) < Gestor (OTs, peças, viaturas, edita) < Admin (+ apagar)
+let NIVEL = 'sem_acesso', IS_ADMIN = false, IS_GESTOR = false, CAN_OP = false;
+const NIVEL_LABEL = { consulta: 'Consulta', operador: 'Operador', gestor: 'Gestor', admin: 'Admin' };
 let allViaturas = [], allColabs = [], allRequisicoes = [], allOTs = [], allPecas = [], allOTPecas = [];
 let allInstalacoesEPC = []; // extintores do módulo EPC
 
@@ -884,58 +887,29 @@ async function loadProfile() {
   const { data: p } = await sb.from('profiles').select('*').eq('id', user.id).single();
   if (!p || !p.ativo) { await sb.auth.signOut(); showLogin(); return; }
 
-  // Verificar permissões: só roles permitidos
-  const allowed = ['admin', 'gestor_oficina', 'mecanico', 'apontador', 'encarregado', 'viewer'];
-  if (!allowed.includes(p.role)) {
+  // Permissão neste módulo (tabela acessos, decidida no servidor)
+  const { data: nivel, error: nivelErr } = await sb.rpc('eip_nivel', { p_modulo: 'oficina' });
+  if (nivelErr || !nivel || nivel === 'sem_acesso') {
     await sb.auth.signOut();
-    document.getElementById('login-error').textContent = 'Não tem permissão de acesso. Contacte o administrador do sistema.';
+    document.getElementById('login-error').textContent = nivelErr ? 'Erro ao verificar permissões: ' + nivelErr.message : 'Não tem acesso ao Portal Oficina. Peça acesso ao administrador.';
     document.getElementById('login-error').style.display = 'block';
     return;
   }
+  NIVEL = nivel;
+  IS_ADMIN = NIVEL === 'admin'; IS_GESTOR = IS_ADMIN || NIVEL === 'gestor'; CAN_OP = IS_GESTOR || NIVEL === 'operador';
 
   currentProfile = p;
 
   document.getElementById('topbar-user').textContent = p.nome || p.email;
-  document.getElementById('topbar-role').textContent = p.role;
+  document.getElementById('topbar-role').textContent = 'Oficina · ' + (NIVEL_LABEL[NIVEL] || NIVEL);
   document.getElementById('login-screen').style.display = 'none';
   const app = document.getElementById('app-screen');
   app.style.display = 'flex';
 
-  // Permissões por role
-  const role = p.role;
-  const isAdmin = role === 'admin';
-  const isGestor = role === 'gestor_oficina';
-  const isApontador = role === 'apontador';
-  const isEncarregado = role === 'encarregado';
-  const isViewer = role === 'viewer';
-
-  // Admin-only (só admin pode adicionar viaturas)
-  document.querySelectorAll('.superadmin-only').forEach(el => el.style.display = isAdmin ? '' : 'none');
-  // Admin + Gestor
-  document.querySelectorAll('.admin-only').forEach(el => el.style.display = (isAdmin || isGestor) ? '' : 'none');
-
-  // Controlo de navegação por role
-  const navRules = {
-    dashboard: true, // todos vêem
-    viaturas: isAdmin || isGestor || isEncarregado || isViewer,
-    requisicoes: true, // todos podem fazer requisições
-    ots: isAdmin || isGestor || isViewer,
-    pecas: isAdmin || isGestor || isViewer,
-    'historico-condutor': isAdmin || isGestor || isApontador || isEncarregado || isViewer,
-    historico: isAdmin || isGestor || isEncarregado || isViewer
-  };
-
-  document.querySelectorAll('.nav-item').forEach(el => {
-    const onclick = el.getAttribute('onclick') || '';
-    const match = onclick.match(/navigate\('([^']+)'\)/);
-    if (match) {
-      const page = match[1];
-      el.style.display = navRules[page] !== false ? '' : 'none';
-    }
-  });
-
-  // Botão adicionar peças - gestor pode
-  document.querySelectorAll('.gestor-only').forEach(el => el.style.display = (isAdmin || isGestor) ? '' : 'none');
+  // Todos os níveis vêem todas as páginas; os botões dependem do nível
+  document.querySelectorAll('.superadmin-only').forEach(el => el.style.display = IS_ADMIN ? '' : 'none');
+  document.querySelectorAll('.admin-only, .gestor-only').forEach(el => el.style.display = IS_GESTOR ? '' : 'none');
+  document.querySelectorAll('.oper-only').forEach(el => el.style.display = CAN_OP ? '' : 'none');
 
   await loadAll();
   renderDashboard();
@@ -975,17 +949,6 @@ async function loadAll() {
 
 // ========================================
 function navigate(page) {
-  const role = currentProfile?.role;
-  const navRules = {
-    dashboard: true,
-    viaturas: ['admin','gestor_oficina','encarregado','viewer'].includes(role),
-    requisicoes: true,
-    ots: ['admin','gestor_oficina','viewer'].includes(role),
-    pecas: ['admin','gestor_oficina','viewer'].includes(role),
-    'historico-condutor': ['admin','gestor_oficina','apontador','encarregado','viewer'].includes(role),
-    historico: ['admin','gestor_oficina','encarregado','viewer'].includes(role)
-  };
-  if (!navRules[page]) return;
 
   document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
   document.querySelectorAll('.page').forEach(el => el.classList.remove('active'));
@@ -1153,8 +1116,6 @@ const estadoViatura = { operacional: ['badge-green','Operacional'], manutencao: 
 const tipoViatura = { ligeira:'🚗 Viatura Ligeira', pesada:'🚛 Viatura Pesada', maquina:'🏗️ Máquina' };
 
 function renderViaturas() {
-  const isAdmin = currentProfile?.role === 'admin' || currentProfile?.role === 'gestor_oficina';
-  const isSuperAdmin = currentProfile?.role === 'admin';
   const body = document.getElementById('viaturas-body');
   const filtroEstado = document.getElementById('filter-estado-viatura').value;
   const hoje = new Date(); hoje.setHours(0,0,0,0);
@@ -1187,7 +1148,7 @@ function renderViaturas() {
       <td style="font-size:18px;text-align:center;">${docIcon}</td>
       <td style="font-size:18px;text-align:center;">${segIcon}</td>
       <td style="display:flex;gap:4px;">
-        ${isSuperAdmin ? `<button class="btn btn-outline btn-sm" onclick="openEditViaturaModal(${jsArg(v.id)})">✏️</button>` : ''}
+        ${IS_GESTOR ? `<button class="btn btn-outline btn-sm" onclick="openEditViaturaModal(${jsArg(v.id)})">✏️</button>` : ''}
         <button class="btn btn-outline btn-sm" onclick="openViaturaDetalhe(${jsArg(v.id)})">👁️</button>
       </td>
     </tr>`;
@@ -1195,6 +1156,7 @@ function renderViaturas() {
 }
 
 function openNovaViaturaModal() {
+  if (!IS_GESTOR) return;
   document.getElementById('v-id').value = '';
   document.getElementById('modal-viatura-title').textContent = '🚗 Nova Viatura';
   ['v-codigo','v-matricula','v-chassi','v-marca','v-modelo','v-localizacao','v-obs','v-guia-prov-reg-val','v-verbete-val','v-seguro-val','v-inspecao-val','v-km-actuais','v-km-proxima','v-km-period','v-h-actuais','v-h-proxima','v-h-period'].forEach(id => { const el = document.getElementById(id); if(el) el.value = ''; });
@@ -1245,6 +1207,7 @@ function populateExtintoresSelect() {
 }
 
 function openEditViaturaModal(id) {
+  if (!IS_GESTOR) return;
   const v = allViaturas.find(x => x.id === id);
   if (!v) return;
 
@@ -1313,7 +1276,7 @@ function openEditViaturaModal(id) {
   document.getElementById('v-h-proxima').value = v.horas_proxima_revisao || '';
   document.getElementById('v-h-period').value = v.horas_periodicidade || '';
 
-  document.getElementById('btn-del-viatura').style.display = '';
+  document.getElementById('btn-del-viatura').style.display = IS_ADMIN ? '' : 'none';
   document.getElementById('viatura-alert').innerHTML = '';
   openModal('modal-viatura');
 }
@@ -1354,6 +1317,7 @@ function toggleVerbete() {
 }
 
 async function saveViatura() {
+  if (!IS_GESTOR) return;
   const id = document.getElementById('v-id').value;
   const codigo = document.getElementById('v-codigo').value.trim();
   const tipo = document.getElementById('v-tipo').value;
@@ -1407,6 +1371,7 @@ async function saveViatura() {
 }
 
 async function deleteViatura() {
+  if (!IS_ADMIN) return;
   const id = document.getElementById('v-id').value;
   if (!confirm('Apagar esta viatura?')) return;
   await sb.from('viaturas').delete().eq('id', id);
@@ -1499,7 +1464,7 @@ const urgBadge = { normal: 'badge-blue', urgente: 'badge-yellow', critico: 'badg
 const estadoReqBadge = { pendente: 'badge-yellow', em_curso: 'badge-orange', concluida: 'badge-green' };
 
 function renderRequisicoes() {
-  const isAdmin = currentProfile?.role === 'admin' || currentProfile?.role === 'gestor_oficina';
+  const isAdmin = IS_GESTOR;
   const body = document.getElementById('req-body');
   const filtro = document.getElementById('filter-estado-req').value;
   // Admin vê tudo, outros vem só as suas + pendentes
@@ -1516,12 +1481,13 @@ function renderRequisicoes() {
     <td>${esc(r.profiles?.nome || '—')}</td>
     <td style="display:flex;gap:4px;" onclick="event.stopPropagation()">
       ${isAdmin && r.estado !== 'concluida' ? `<button class="btn btn-success btn-sm" onclick="concluirReq(${jsArg(r.id)})">✓ Concluir</button>` : ''}
-      ${isAdmin ? `<button class="btn btn-danger btn-sm" onclick="deleteReq(${jsArg(r.id)})">🗑️</button>` : ''}
+      ${IS_ADMIN ? `<button class="btn btn-danger btn-sm" onclick="deleteReq(${jsArg(r.id)})">🗑️</button>` : ''}
     </td>
   </tr>`).join('');
 }
 
 function openNovaReqModal() {
+  if (!CAN_OP) return;
   document.getElementById('r-id').value = '';
   document.getElementById('modal-req-title').textContent = '📋 Nova Requisição';
   document.getElementById('r-descricao').value = '';
@@ -1535,6 +1501,7 @@ function openNovaReqModal() {
 }
 
 async function saveReq() {
+  if (!CAN_OP) return;
   const descricao = document.getElementById('r-descricao').value.trim();
   if (!descricao) return showAlert('req-alert', 'Descrição é obrigatória.', 'error');
   const payload = {
@@ -1554,6 +1521,7 @@ async function saveReq() {
 }
 
 async function concluirReq(id) {
+  if (!IS_GESTOR) return;
   if (!confirm('Marcar esta requisição como concluída?')) return;
   await sb.from('requisicoes_oficina').update({ estado: 'concluida' }).eq('id', id);
   await loadAll();
@@ -1562,6 +1530,7 @@ async function concluirReq(id) {
 }
 
 async function deleteReq(id) {
+  if (!IS_ADMIN) return;
   if (!confirm('Apagar esta requisição?')) return;
   await sb.from('requisicoes_oficina').delete().eq('id', id);
   await loadAll();
@@ -1574,7 +1543,7 @@ const estadoOTBadge = { aberta: 'badge-blue', em_curso: 'badge-orange', concluid
 const tipoOTLabel = { preventiva: 'Preventiva', reparacao: 'Reparação', revisao: 'Revisão', outro: 'Outro' };
 
 function renderOTs() {
-  const isAdmin = currentProfile?.role === 'admin' || currentProfile?.role === 'gestor_oficina';
+  const isAdmin = IS_GESTOR;
   const body = document.getElementById('ots-body');
   const filtro = document.getElementById('filter-estado-ot').value;
   let lista = filtro ? allOTs.filter(o => o.estado === filtro) : allOTs;
@@ -1621,6 +1590,7 @@ function populateOTDropdowns() {
 }
 
 function openNovaOTModal() {
+  if (!IS_GESTOR) return;
   document.getElementById('ot-id').value = '';
   document.getElementById('modal-ot-title').textContent = '🔧 Nova Ordem de Trabalho';
   document.getElementById('ot-descricao').value = '';
@@ -1640,6 +1610,7 @@ function openNovaOTModal() {
 }
 
 function openEditOTModal(id) {
+  if (!IS_GESTOR) return;
   const o = allOTs.find(x => x.id === id);
   if (!o) return;
   document.getElementById('ot-id').value = o.id;
@@ -1666,7 +1637,7 @@ function openEditOTModal(id) {
   const pecasDaOT = allOTPecas.filter(p => p.ot_id === id);
   document.getElementById('pecas-list').innerHTML = '';
   pecasDaOT.forEach(p => addPecaRow(p.peca_id, p.quantidade, p.id));
-  document.getElementById('btn-del-ot').style.display = '';
+  document.getElementById('btn-del-ot').style.display = IS_ADMIN ? '' : 'none';
   document.getElementById('ot-alert').innerHTML = '';
   checkOTSegAlerts();
   openModal('modal-ot');
@@ -1723,6 +1694,7 @@ function addPecaRow(pecaId, qty, rowId) {
 }
 
 async function saveOT() {
+  if (!IS_GESTOR) return;
   const otId = document.getElementById('ot-id').value;
   const viaturaId = document.getElementById('ot-viatura').value;
   const tipo = document.getElementById('ot-tipo').value;
@@ -1845,6 +1817,7 @@ async function saveOT() {
 }
 
 async function deleteOT() {
+  if (!IS_ADMIN) return;
   const id = document.getElementById('ot-id').value;
   if (!confirm('Apagar esta OT?')) return;
   const ot = allOTs.find(o => o.id === id);
@@ -1874,7 +1847,7 @@ async function deleteOT() {
 
 // ========================================
 function renderPecas() {
-  const isAdmin = currentProfile?.role === 'admin' || currentProfile?.role === 'gestor_oficina';
+  const isAdmin = IS_GESTOR;
   const body = document.getElementById('pecas-body');
   if (!allPecas.length) { body.innerHTML = '<tr><td colspan="8" class="empty-state"><div class="empty-icon">⚙️</div>Sem peças registadas</td></tr>'; return; }
   body.innerHTML = allPecas.map(p => {
@@ -1895,6 +1868,7 @@ function renderPecas() {
 }
 
 function openNovaPecaModal() {
+  if (!IS_GESTOR) return;
   document.getElementById('p-id').value = '';
   document.getElementById('modal-peca-title').textContent = '⚙️ Nova Peça';
   ['p-ref','p-nome','p-descricao','p-fornecedor'].forEach(id => document.getElementById(id).value = '');
@@ -1906,6 +1880,7 @@ function openNovaPecaModal() {
 }
 
 function openEditPecaModal(id) {
+  if (!IS_GESTOR) return;
   const p = allPecas.find(x => x.id === id);
   if (!p) return;
   document.getElementById('p-id').value = p.id;
@@ -1916,12 +1891,13 @@ function openEditPecaModal(id) {
   document.getElementById('p-stock').value = p.stock_atual || 0;
   document.getElementById('p-minimo').value = p.stock_minimo || 0;
   document.getElementById('p-fornecedor').value = p.fornecedor || '';
-  document.getElementById('btn-del-peca').style.display = '';
+  document.getElementById('btn-del-peca').style.display = IS_ADMIN ? '' : 'none';
   document.getElementById('peca-alert').innerHTML = '';
   openModal('modal-peca');
 }
 
 async function savePeca() {
+  if (!IS_GESTOR) return;
   const id = document.getElementById('p-id').value;
   const nome = document.getElementById('p-nome').value.trim();
   if (!nome) return showAlert('peca-alert', 'Nome é obrigatório.', 'error');
@@ -1944,6 +1920,7 @@ async function savePeca() {
 }
 
 async function deletePeca() {
+  if (!IS_ADMIN) return;
   const id = document.getElementById('p-id').value;
   if (!confirm('Apagar esta peça?')) return;
   await sb.from('pecas').delete().eq('id', id);
@@ -2138,8 +2115,8 @@ function openReqDetalhe(id) {
 
   const urgLabel = { normal: '🔵 Normal', urgente: '🟡 Urgente', critico: '🔴 Crítico' };
   const estLabel = { pendente: '⏳ Pendente', em_curso: '🔧 Em Curso', concluida: '✅ Concluída' };
-  const isAdmin = currentProfile?.role === 'admin';
-  const isGestor = currentProfile?.role === 'gestor_oficina';
+  const isAdmin = IS_GESTOR; // Gestor e Admin editam a requisição toda
+  const isGestor = false;
 
   document.getElementById('modal-rd-title').textContent = '📋 Requisição — ' + (r.viaturas?.codigo || '?');
   document.getElementById('rd-alert').innerHTML = '';
@@ -2194,8 +2171,8 @@ function openReqDetalhe(id) {
 async function guardarReqDetalhe() {
   const r = allRequisicoes.find(x => x.id === _rdId);
   if (!r) return;
-  const isAdmin = currentProfile?.role === 'admin';
-  const isGestor = currentProfile?.role === 'gestor_oficina';
+  if (!IS_GESTOR) return;
+  const isAdmin = true, isGestor = false;
   let payload = {};
   if (isAdmin) {
     payload = {
@@ -2217,6 +2194,7 @@ async function guardarReqDetalhe() {
 }
 
 async function concluirReqFromDetalhe() {
+  if (!IS_GESTOR) return;
   if (!_rdId) return;
   if (!confirm('Marcar esta requisição como concluída?')) return;
   await sb.from('requisicoes_oficina').update({ estado: 'concluida' }).eq('id', _rdId);
@@ -2373,8 +2351,7 @@ function openOTDetalhe(id) {
   }
 
   // Show/hide admin buttons
-  const isAdmin = currentProfile?.role === 'admin' || currentProfile?.role === 'gestor_oficina';
-  document.querySelectorAll('#modal-ot-detalhe .admin-only').forEach(el => el.style.display = isAdmin ? '' : 'none');
+  document.querySelectorAll('#modal-ot-detalhe .admin-only').forEach(el => el.style.display = IS_GESTOR ? '' : 'none');
 
   openModal('modal-ot-detalhe');
 }
