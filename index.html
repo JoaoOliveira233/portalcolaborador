@@ -288,11 +288,16 @@
           <table>
             <thead><tr>
               <th class="sortable" onclick="sortTable('users-body',0,'str')">Nome / Email</th>
-              <th class="sortable" onclick="sortTable('users-body',1,'str')">Papel</th>
+              <th class="sortable" onclick="sortTable('users-body',1,'str')" title="Papel antigo: continua a ser usado pelos módulos até passarem para as permissões por módulo">Papel (antigo)</th>
               <th>Colaborador (RH)</th>
+              <th>EPI</th>
+              <th>EPC</th>
+              <th>Alcoolemia</th>
+              <th>Relatório</th>
+              <th>Oficina</th>
+              <th>RH</th>
               <th>Armazém</th>
-              <th>Estado</th>
-              <th class="sortable" onclick="sortTable('users-body',5,'date')">Desde</th>
+              <th class="sortable" onclick="sortTable('users-body',10,'date')">Desde</th>
               <th>Ações</th>
             </tr></thead>
             <tbody id="users-body"></tbody>
@@ -719,30 +724,28 @@ async function renderUtilizadores() {
   const roles = ['admin','tqs','apontador','mecanico','gestor_oficina','encarregado','viewer'];
   const roleLabel = { admin:'Admin', tqs:'TQS', apontador:'Apontador', mecanico:'Mecânico', gestor_oficina:'Gestor Oficina', encarregado:'Encarregado', viewer:'Viewer' };
   const roleBadge = { admin:'badge-blue', tqs:'badge-green', apontador:'badge-blue', mecanico:'badge-gray', gestor_oficina:'badge-gray', encarregado:'badge-blue', viewer:'badge-gray' };
-  // Acesso ao armazém (tabela arm_acessos) — se a tabela ainda não existir, mostra "—"
-  let armAcessos = null;
+  // Permissões por módulo (tabela acessos) — se a tabela não existir, mostra "—"
+  let acessos = null;
   try {
     let all = [], from = 0, chunk;
     do {
-      const { data, error } = await sb.from('arm_acessos').select('profile_id,nivel').order('profile_id').range(from, from + 999);
+      const { data, error } = await sb.from('acessos').select('profile_id,modulo,nivel').order('profile_id').order('modulo').range(from, from + 999);
       if (error) throw error;
       chunk = data || []; all = all.concat(chunk); from += 1000;
     } while (chunk.length === 1000);
-    armAcessos = {}; all.forEach(a => armAcessos[a.profile_id] = a.nivel);
-  } catch (e) { armAcessos = null; }
+    acessos = {}; all.forEach(a => { (acessos[a.profile_id] = acessos[a.profile_id] || {})[a.modulo] = a.nivel; });
+  } catch (e) { acessos = null; }
   const colabsAtivos = allColabs.filter(c => c.ativo !== false);
   const selColab = u => `<select onchange="changeColab(${jsArg(u.id)}, this)" style="padding:4px 8px;border:1.5px solid var(--gray-200);border-radius:6px;font-size:12px;font-family:'Barlow',sans-serif;max-width:200px;">
       <option value="">— não ligado —</option>
       ${(u.colaborador_id && !colabsAtivos.some(c => c.id === u.colaborador_id) ? allColabs.filter(c => c.id === u.colaborador_id) : []).concat(colabsAtivos).map(c => `<option value="${esc(c.id)}" ${u.colaborador_id===c.id?'selected':''}>${esc(c.nome)} (${esc(c.numero_mecanografico)})</option>`).join('')}
     </select>`;
-  const selArm = u => {
-    if (u.role === 'admin') return '<span class="badge badge-blue">Admin</span>';
-    if (!armAcessos) return '<span style="font-size:12px;color:var(--gray-400);">—</span>';
-    const n = armAcessos[u.id] || 'consulta';
-    return `<select onchange="changeArmAcesso(${jsArg(u.id)}, this.value)" style="padding:4px 8px;border:1.5px solid var(--gray-200);border-radius:6px;font-size:12px;font-family:'Barlow',sans-serif;">
-      <option value="consulta" ${n==='consulta'?'selected':''}>Consulta</option>
-      <option value="operador" ${n==='operador'?'selected':''}>Operador</option>
-      <option value="sem_acesso" ${n==='sem_acesso'?'selected':''}>Sem acesso</option>
+  const selNivel = (u, modulo) => {
+    if (u.role === 'admin') return '<span class="badge badge-blue" title="Admin global: acesso total">Admin</span>';
+    if (!acessos) return '<span style="font-size:12px;color:var(--gray-400);">—</span>';
+    const n = (acessos[u.id] || {})[modulo] || 'sem_acesso';
+    return `<select onchange="changeAcesso(${jsArg(u.id)}, '${modulo}', this)" style="${nivelStyle(n)}">
+      ${NIVEIS.map(([v, l]) => `<option value="${v}" ${n === v ? 'selected' : ''}>${l}</option>`).join('')}
     </select>`;
   };
   body.innerHTML = activeUsers.map(u => `
@@ -755,8 +758,7 @@ async function renderUtilizadores() {
         </select>` : `<span class="badge badge-blue">Admin (você)</span>`}
       </td>
       <td>${selColab(u)}</td>
-      <td>${selArm(u)}</td>
-      <td><span class="badge badge-green">Ativo</span></td>
+      ${MODULOS.map(m => `<td>${selNivel(u, m)}</td>`).join('')}
       <td style="font-size:13px;color:var(--gray-400);">${u.created_at?.slice(0,10) || ''}</td>
       <td style="display:flex;gap:6px;">${u.id !== currentUser.id ? `
         <button class="btn btn-outline btn-sm" onclick="openAdminPw(${jsArg(u.id)},${jsArg(u.nome||u.email)},${jsArg(u.email)})">🔑</button>
@@ -783,9 +785,30 @@ async function changeColab(id, sel) {
     return renderUtilizadores();
   }
 }
-async function changeArmAcesso(id, nivel) {
-  const { error } = await sb.from('arm_acessos').upsert({ profile_id: id, nivel, updated_at: new Date().toISOString(), updated_by: currentUser.id }, { onConflict: 'profile_id' });
-  if (error) { alert('Erro: ' + error.message); return renderUtilizadores(); }
+// Permissões por módulo
+const MODULOS = ['epi', 'epc', 'alcoolemia', 'relatorio', 'oficina', 'rh', 'armazem'];
+const NIVEIS = [['sem_acesso', 'Sem acesso'], ['consulta', 'Consulta'], ['operador', 'Operador'], ['gestor', 'Gestor'], ['admin', 'Admin']];
+function nivelStyle(n) {
+  const cor = { sem_acesso: 'var(--gray-100)', consulta: '#e8f0fe', operador: '#e6f4ea', gestor: '#fef3e2', admin: '#fde8e8' }[n] || '#fff';
+  return `padding:4px 6px;border:1.5px solid var(--gray-200);border-radius:6px;font-size:12px;font-family:'Barlow',sans-serif;background:${cor};`;
+}
+async function changeAcesso(id, modulo, sel) {
+  const nivel = sel.value;
+  sel.disabled = true;
+  const { error } = await sb.from('acessos').upsert(
+    { profile_id: id, modulo, nivel, updated_at: new Date().toISOString(), updated_by: currentUser.id },
+    { onConflict: 'profile_id,modulo' });
+  // Enquanto o Armazém não passa para a tabela nova, manter também a tabela antiga sincronizada
+  let error2 = null;
+  if (!error && modulo === 'armazem') {
+    const antigo = nivel === 'sem_acesso' ? 'sem_acesso' : nivel === 'consulta' ? 'consulta' : 'operador';
+    ({ error: error2 } = await sb.from('arm_acessos').upsert(
+      { profile_id: id, nivel: antigo, updated_at: new Date().toISOString(), updated_by: currentUser.id },
+      { onConflict: 'profile_id' }));
+  }
+  sel.disabled = false;
+  if (error || error2) { alert('Erro: ' + (error || error2).message); return renderUtilizadores(); }
+  sel.setAttribute('style', nivelStyle(nivel));
 }
 async function rejectUser(id) {
   if (!confirm('Recusar este utilizador?')) return;
