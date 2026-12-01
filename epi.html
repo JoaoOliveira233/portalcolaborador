@@ -710,6 +710,11 @@ async function sbFetchAll(build) {
   return { data: all, error };
 }
 
+// Segurança: mostrar texto da base de dados como texto, nunca como código HTML
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+// Segurança: valor seguro para usar como argumento dentro de onclick="..."
+function jsArg(s) { return esc(JSON.stringify(String(s ?? ''))); }
+
 // ═══════════════════════════════════════════════════════
 //  CONFIGURAÇÃO SUPABASE
 //  ⚠️ Substituir pelos valores do teu projeto Supabase
@@ -976,8 +981,8 @@ function renderDashboard() {
   }
   body.innerHTML = lowStock.map(e => `
     <tr>
-      <td><strong>${e.nome}</strong></td>
-      <td>${e.tamanho || '—'}</td>
+      <td><strong>${esc(e.nome)}</strong></td>
+      <td>${esc(e.tamanho || '—')}</td>
       <td><strong style="color:${e.stock_atual === 0 ? 'var(--danger)' : 'var(--warning)'};">${e.stock_atual}</strong></td>
       <td>${e.stock_minimo}</td>
       <td><span class="badge ${e.stock_atual === 0 ? 'badge-red' : 'badge-yellow'}">${e.stock_atual === 0 ? 'Esgotado' : 'Baixo'}</span></td>
@@ -992,17 +997,17 @@ function renderEpis() {
   if (!allEpis.length) { body.innerHTML = '<tr><td colspan="8" class="empty-state"><div class="empty-icon">🦺</div>Sem EPIs registados</td></tr>'; return; }
   body.innerHTML = allEpis.map(e => `
     <tr>
-      <td>${e.nsap || '—'}</td>
-      <td><strong>${e.nome}</strong></td>
-      <td>${e.tamanho || '—'}</td>
-      <td style="color:var(--gray-600);font-size:13px;">${e.descricao || '—'}</td>
+      <td>${esc(e.nsap || '—')}</td>
+      <td><strong>${esc(e.nome)}</strong></td>
+      <td>${esc(e.tamanho || '—')}</td>
+      <td style="color:var(--gray-600);font-size:13px;">${esc(e.descricao || '—')}</td>
       <td><strong>${e.stock_atual}</strong></td>
       <td style="color:${e.stock_danificado > 0 ? 'var(--danger)' : 'var(--gray-400)'};">${e.stock_danificado}</td>
       <td>${e.stock_minimo}</td>
       <td><span class="badge ${e.stock_atual === 0 ? 'badge-red' : e.stock_atual <= e.stock_minimo ? 'badge-yellow' : 'badge-green'}">${e.stock_atual === 0 ? 'Esgotado' : e.stock_atual <= e.stock_minimo ? 'Baixo' : 'OK'}</span></td>
       <td style="display:flex;gap:6px;">${isAdmin ? `
-        <button class="btn btn-outline btn-sm" onclick="openStockMinModal('${e.id}','${e.nome} ${e.tamanho || ''}',${e.stock_minimo})">Stock Mín.</button>
-        <button class="btn btn-primary btn-sm" onclick="openEditEpiModal('${e.id}')">✏️ Editar</button>
+        <button class="btn btn-outline btn-sm" onclick="openStockMinModal(${jsArg(e.id)},${jsArg(e.nome + ' ' + (e.tamanho || ''))},${Number(e.stock_minimo) || 0})">Stock Mín.</button>
+        <button class="btn btn-primary btn-sm" onclick="openEditEpiModal(${jsArg(e.id)})">✏️ Editar</button>
       ` : ''}</td>
     </tr>
   `).join('');
@@ -1017,18 +1022,18 @@ async function renderEntradas() {
   const isAdminE = currentProfile?.role === 'admin';
   body.innerHTML = data.map(r => `
     <tr>
-      <td>${r.data}</td>
-      <td>${r.epis?.nsap || '—'}</td>
-      <td><strong>${r.epis?.nome || '—'}</strong></td>
-      <td>${r.epis?.tamanho || '—'}</td>
+      <td>${esc(r.data)}</td>
+      <td>${esc(r.epis?.nsap || '—')}</td>
+      <td><strong>${esc(r.epis?.nome || '—')}</strong></td>
+      <td>${esc(r.epis?.tamanho || '—')}</td>
       <td><strong>${r.quantidade}</strong></td>
-      <td>${r.fornecedor || '—'}</td>
-      <td style="font-size:13px;">${r.referencia_fornecedor || '—'}</td>
+      <td>${esc(r.fornecedor || '—')}</td>
+      <td style="font-size:13px;">${esc(r.referencia_fornecedor || '—')}</td>
       <td>${r.preco_kwanzas ? r.preco_kwanzas.toLocaleString('pt-PT') + ' Kz' : '—'}</td>
       <td>${r.preco_dolares ? '$ ' + r.preco_dolares.toFixed(2) : '—'}</td>
       <td style="display:flex;gap:4px;">${isAdminE ? `
-        <button class="btn btn-primary btn-sm" onclick="openEditEntradaModal('${r.id}')">✏️</button>
-        <button class="btn btn-danger btn-sm" onclick="deleteEntrada('${r.id}','${r.epi_id}',${r.quantidade})">🗑️</button>
+        <button class="btn btn-primary btn-sm" onclick="openEditEntradaModal(${jsArg(r.id)})">✏️</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteEntrada(${jsArg(r.id)},${jsArg(r.epi_id)},${Number(r.quantidade) || 0})">🗑️</button>
       ` : ''}</td>
     </tr>
   `).join('');
@@ -1037,12 +1042,12 @@ async function renderEntradas() {
 async function openEntradaModal() {
   const sel = document.getElementById('e-epi-id');
   sel.innerHTML = '<option value="">-- Selecionar EPI --</option>' +
-    allEpis.map(e => `<option value="${e.id}">${e.nome}${e.tamanho ? ' – ' + e.tamanho : ''}${e.nsap ? ' [' + e.nsap + ']' : ''}</option>`).join('');
+    allEpis.map(e => `<option value="${esc(e.id)}">${esc(e.nome + (e.tamanho ? ' – ' + e.tamanho : '') + (e.nsap ? ' [' + e.nsap + ']' : ''))}</option>`).join('');
   document.getElementById('e-data').value = new Date().toISOString().slice(0, 10);
   document.getElementById('e-nsap-display').value = '';
   document.getElementById('e-tamanho-display').value = '';
   const eFornSel = document.getElementById('e-fornecedor');
-  eFornSel.innerHTML = '<option value="">-- Selecionar Fornecedor --</option>' + allFornecedores.map(f => `<option value="${f.nome}">${f.nome}</option>`).join('');
+  eFornSel.innerHTML = '<option value="">-- Selecionar Fornecedor --</option>' + allFornecedores.map(f => `<option value="${esc(f.nome)}">${esc(f.nome)}</option>`).join('');
   document.getElementById('e-ref').value = '';
   document.getElementById('e-qtd').value = 1;
   document.getElementById('e-preco-kz').value = '';
@@ -1103,17 +1108,17 @@ async function renderSaidas() {
       const guiaTipo = r.tipo === 'devolucao' ? 'dev' : 'ent';
       const guiaRef = r.guia_numero ? r.guia_numero+'/'+guiaTipo+'/'+r.guia_ano : '';
       const btnLabel = guiaRef ? guiaRef+' '+viaLabel : viaLabel;
-      guiaBtn = '<button class="btn btn-outline btn-sm" onclick="imprimirGuia(\''+r.entrega_id+'\',\''+viaLabel+'\')">🖨️ '+btnLabel+'</button>';
+      guiaBtn = '<button class="btn btn-outline btn-sm" onclick="imprimirGuia('+jsArg(r.entrega_id)+','+jsArg(viaLabel)+')">🖨️ '+esc(btnLabel)+'</button>';
     }
     html += '<tr>' +
-      '<td>'+r.data+(r.tipo==='devolucao'?' <span style="font-size:10px;color:var(--danger);font-weight:700;">[DEV]</span>':'')+'</td>' +
-      '<td>'+(r.colaboradores?.nome||'—')+'</td>' +
-      '<td>'+(r.epis?.nsap||'—')+'</td>' +
-      '<td>'+(r.epis?.nome||'—')+(r.epis?.tamanho?' ('+r.epis.tamanho+')':'')+'</td>' +
+      '<td>'+esc(r.data)+(r.tipo==='devolucao'?' <span style="font-size:10px;color:var(--danger);font-weight:700;">[DEV]</span>':'')+'</td>' +
+      '<td>'+esc(r.colaboradores?.nome||'—')+'</td>' +
+      '<td>'+esc(r.epis?.nsap||'—')+'</td>' +
+      '<td>'+esc((r.epis?.nome||'—')+(r.epis?.tamanho?' ('+r.epis.tamanho+')':''))+'</td>' +
       '<td><strong>'+r.quantidade_entregue+'</strong></td>' +
       '<td>'+(r.quantidade_devolvida||0)+'</td>' +
       '<td>'+guiaBtn+'</td>' +
-      '<td style="display:flex;gap:4px;">'+(isAdminS?'<button class="btn btn-danger btn-sm" onclick="deleteSaida(\''+r.id+'\',\''+r.epi_id+'\','+r.quantidade_entregue+','+(r.quantidade_devolvida||0)+')">🗑️</button>':'')+'</td>' +
+      '<td style="display:flex;gap:4px;">'+(isAdminS?'<button class="btn btn-danger btn-sm" onclick="deleteSaida('+jsArg(r.id)+','+jsArg(r.epi_id)+','+(Number(r.quantidade_entregue)||0)+','+(Number(r.quantidade_devolvida)||0)+')">🗑️</button>':'')+'</td>' +
       '</tr>';
   });
   body.innerHTML = html;
@@ -1122,8 +1127,8 @@ async function renderSaidas() {
 function openSaidaModal() {
   const colabSel = document.getElementById('s-colab');
   const epiSel = document.getElementById('s-epi');
-  colabSel.innerHTML = '<option value="">-- Selecionar --</option>' + allColabs.filter(c => c.ativo).map(c => `<option value="${c.id}">${c.nome} (${c.numero_mecanografico})</option>`).join('');
-  epiSel.innerHTML = '<option value="">-- Selecionar --</option>' + allEpis.map(e => `<option value="${e.id}" data-stock="${e.stock_atual}">${e.nome}${e.tamanho ? ' – ' + e.tamanho : ''} (Stock: ${e.stock_atual})</option>`).join('');
+  colabSel.innerHTML = '<option value="">-- Selecionar --</option>' + allColabs.filter(c => c.ativo).map(c => `<option value="${esc(c.id)}">${esc(c.nome)} (${esc(c.numero_mecanografico)})</option>`).join('');
+  epiSel.innerHTML = '<option value="">-- Selecionar --</option>' + allEpis.map(e => `<option value="${esc(e.id)}" data-stock="${esc(e.stock_atual)}">${esc(e.nome + (e.tamanho ? ' – ' + e.tamanho : ''))} (Stock: ${esc(e.stock_atual)})</option>`).join('');
   document.getElementById('s-qtd-ent').value = 1;
   document.getElementById('s-qtd-dev').value = 0;
   document.getElementById('s-data').value = new Date().toISOString().slice(0, 10);
@@ -1168,13 +1173,13 @@ function renderColabs() {
   if (!allColabs.length) { body.innerHTML = '<tr><td colspan="5" class="empty-state"><div class="empty-icon">👷</div>Sem colaboradores</td></tr>'; return; }
   body.innerHTML = allColabs.map(c => `
     <tr>
-      <td><strong>${c.nome}</strong></td>
-      <td>${c.numero_mecanografico}</td>
-      <td>${c.funcao || '—'}</td>
+      <td><strong>${esc(c.nome)}</strong></td>
+      <td>${esc(c.numero_mecanografico)}</td>
+      <td>${esc(c.funcao || '—')}</td>
       <td><span class="badge ${c.ativo ? 'badge-green' : 'badge-gray'}">${c.ativo ? 'Ativo' : 'Inativo'}</span></td>
       <td style="display:flex;gap:6px;">${isAdmin ? `
-        <button class="btn btn-outline btn-sm" onclick="editColab('${c.id}')">Editar</button>
-        <button class="btn btn-danger btn-sm" onclick="deleteColab('${c.id}','${c.nome}')">🗑️</button>
+        <button class="btn btn-outline btn-sm" onclick="editColab(${jsArg(c.id)})">Editar</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteColab(${jsArg(c.id)},${jsArg(c.nome)})">🗑️</button>
       ` : ''}</td>
     </tr>
   `).join('');
@@ -1223,7 +1228,7 @@ async function saveColab() {
 // ═══════════════════════════════ HISTÓRICO ═══════════════════════════════
 function renderHistoricoPage() {
   const sel = document.getElementById('hist-colab-select');
-  sel.innerHTML = '<option value="">-- Selecionar Colaborador --</option>' + allColabs.map(c => `<option value="${c.id}">${c.nome} (${c.numero_mecanografico})</option>`).join('');
+  sel.innerHTML = '<option value="">-- Selecionar Colaborador --</option>' + allColabs.map(c => `<option value="${esc(c.id)}">${esc(c.nome)} (${esc(c.numero_mecanografico)})</option>`).join('');
   document.getElementById('hist-summary').style.display = 'none';
 }
 
@@ -1264,12 +1269,12 @@ async function loadHistorico() {
       const guiaTipo = isDev ? 'dev' : 'ent';
       const guiaRef = r.guia_numero ? r.guia_numero+'/'+guiaTipo+'/'+r.guia_ano : '';
       const btnLabel = guiaRef ? guiaRef+' '+viaLabel : viaLabel;
-      guiaBtn = '<button class="btn btn-outline btn-sm" onclick="imprimirGuia(\''+r.entrega_id+'\',\''+viaLabel+'\')">🖨️ '+btnLabel+'</button>';
+      guiaBtn = '<button class="btn btn-outline btn-sm" onclick="imprimirGuia('+jsArg(r.entrega_id)+','+jsArg(viaLabel)+')">🖨️ '+esc(btnLabel)+'</button>';
     }
     return '<tr style="'+(isDev ? 'background:rgba(200,16,46,0.04);' : '')+'">' +
-      '<td>'+r.data+(isDev ? ' <span style="font-size:10px;color:var(--danger);font-weight:700;">[DEV]</span>' : '')+'</td>' +
-      '<td>'+(r.epis?.nome || '—')+'</td>' +
-      '<td>'+(r.epis?.tamanho || '—')+'</td>' +
+      '<td>'+esc(r.data)+(isDev ? ' <span style="font-size:10px;color:var(--danger);font-weight:700;">[DEV]</span>' : '')+'</td>' +
+      '<td>'+esc(r.epis?.nome || '—')+'</td>' +
+      '<td>'+esc(r.epis?.tamanho || '—')+'</td>' +
       '<td>'+(entregue || '—')+'</td>' +
       '<td>'+(devolvido || 0)+'</td>' +
       '<td><strong>'+consumo+'</strong></td>' +
@@ -1288,10 +1293,10 @@ async function renderUtilizadores() {
   } else {
     pendingList.innerHTML = pending.map(u => `
       <div class="pending-card">
-        <div class="pending-info"><strong>${u.nome || 'Sem nome'}</strong><br><span>${u.email}</span></div>
+        <div class="pending-info"><strong>${esc(u.nome || 'Sem nome')}</strong><br><span>${esc(u.email)}</span></div>
         <div style="display:flex;gap:8px;">
-          <button class="btn btn-success btn-sm" onclick="approveUser('${u.id}')">✅ Aprovar</button>
-          <button class="btn btn-danger btn-sm" onclick="rejectUser('${u.id}')">❌ Recusar</button>
+          <button class="btn btn-success btn-sm" onclick="approveUser(${jsArg(u.id)})">✅ Aprovar</button>
+          <button class="btn btn-danger btn-sm" onclick="rejectUser(${jsArg(u.id)})">❌ Recusar</button>
         </div>
       </div>
     `).join('');
@@ -1307,11 +1312,11 @@ async function renderUtilizadores() {
   const activeUsers = (users || []).filter(u => u.ativo && u.role !== 'pendente');
   body.innerHTML = activeUsers.map(u => `
     <tr>
-      <td><strong>${u.nome || '—'}</strong><br><span style="font-size:12px;color:var(--gray-400);">${u.email}</span></td>
+      <td><strong>${esc(u.nome || '—')}</strong><br><span style="font-size:12px;color:var(--gray-400);">${esc(u.email)}</span></td>
       <td><span class="badge ${u.role === 'admin' ? 'badge-blue' : 'badge-gray'}">${u.role === 'admin' ? 'Admin' : 'Utilizador'}</span></td>
       <td><span class="badge badge-green">Ativo</span></td>
       <td style="font-size:13px;color:var(--gray-400);">${u.created_at?.slice(0,10) || ''}</td>
-      <td>${u.id !== currentUser.id ? `<button class="btn btn-danger btn-sm" onclick="removeUser('${u.id}')">Remover</button>` : '<span style="font-size:12px;color:var(--gray-400);">(você)</span>'}</td>
+      <td>${u.id !== currentUser.id ? `<button class="btn btn-danger btn-sm" onclick="removeUser(${jsArg(u.id)})">Remover</button>` : '<span style="font-size:12px;color:var(--gray-400);">(você)</span>'}</td>
     </tr>
   `).join('');
 }
@@ -1358,7 +1363,7 @@ function closeModal(id) { document.getElementById(id).classList.remove('open'); 
 
 function showAlert(containerId, msg, type) {
   const types = { error: 'alert-error', success: 'alert-success', warn: 'alert-warn' };
-  document.getElementById(containerId).innerHTML = `<div class="alert ${types[type] || 'alert-error'}">${msg}</div>`;
+  document.getElementById(containerId).innerHTML = `<div class="alert ${types[type] || 'alert-error'}">${esc(msg)}</div>`;
 }
 
 function filterTable(tbodyId, q) {
@@ -2057,7 +2062,7 @@ function openEditEpiModal(id) {
   document.getElementById('edit-epi-descricao').value = e.descricao || '';
   document.getElementById('edit-epi-stock-atual').value = e.stock_atual || 0;
   const editFornSel = document.getElementById('edit-epi-fornecedor');
-  editFornSel.innerHTML = '<option value="">-- Selecionar Fornecedor --</option>' + allFornecedores.map(f => `<option value="${f.nome}"${f.nome === e.fornecedor ? ' selected' : ''}>${f.nome}</option>`).join('');
+  editFornSel.innerHTML = '<option value="">-- Selecionar Fornecedor --</option>' + allFornecedores.map(f => `<option value="${esc(f.nome)}"${f.nome === e.fornecedor ? ' selected' : ''}>${esc(f.nome)}</option>`).join('');
   document.getElementById('edit-epi-ref').value = e.referencia_fornecedor || '';
   document.getElementById('edit-epi-stock-min').value = e.stock_minimo || 5;
   document.getElementById('edit-epi-alert').innerHTML = '';
@@ -2197,7 +2202,7 @@ function openNovoEpiModal() {
   document.getElementById('ne-stock').value = 0;
   document.getElementById('ne-stock-min').value = 5;
   const neFornSel = document.getElementById('ne-fornecedor');
-  neFornSel.innerHTML = '<option value="">-- Selecionar Fornecedor --</option>' + allFornecedores.map(f => `<option value="${f.nome}">${f.nome}</option>`).join('');
+  neFornSel.innerHTML = '<option value="">-- Selecionar Fornecedor --</option>' + allFornecedores.map(f => `<option value="${esc(f.nome)}">${esc(f.nome)}</option>`).join('');
   document.getElementById('ne-ref').value = '';
   document.getElementById('ne-preco-kz').value = '';
   document.getElementById('ne-preco-usd').value = '';
@@ -2252,7 +2257,7 @@ function openEntregaModal() {
   _entregaLinhas = 0;
   const colabSel = document.getElementById('ent-colab');
   colabSel.innerHTML = '<option value="">-- Selecionar --</option>' + 
-    allColabs.filter(c => c.ativo).map(c => `<option value="${c.id}" data-nome="${c.nome}" data-num="${c.numero_mecanografico}" data-func="${c.funcao||''}">${c.nome} (${c.numero_mecanografico})</option>`).join('');
+    allColabs.filter(c => c.ativo).map(c => `<option value="${esc(c.id)}" data-nome="${esc(c.nome)}" data-num="${esc(c.numero_mecanografico)}" data-func="${esc(c.funcao||'')}">${esc(c.nome)} (${esc(c.numero_mecanografico)})</option>`).join('');
   document.getElementById('ent-data').value = new Date().toISOString().slice(0,10);
   document.getElementById('ent-linhas').innerHTML = '';
   document.getElementById('entrega-alert').innerHTML = '';
@@ -2263,7 +2268,7 @@ function openEntregaModal() {
 function addLinhaEntrega() {
   _entregaLinhas++;
   const id = _entregaLinhas;
-  const options = allEpis.map(e => `<option value="${e.id}" data-stock="${e.stock_atual}">${e.nome}${e.tamanho ? ' – '+e.tamanho : ''} (Stock: ${e.stock_atual})</option>`).join('');
+  const options = allEpis.map(e => `<option value="${esc(e.id)}" data-stock="${esc(e.stock_atual)}">${esc(e.nome + (e.tamanho ? ' – '+e.tamanho : ''))} (Stock: ${esc(e.stock_atual)})</option>`).join('');
   // Add header row on first line
   if (_entregaLinhas === 1) {
     const header = document.createElement('div');
@@ -2498,7 +2503,7 @@ async function imprimirGuia(entregaId, viaAtual) {
 function openDevolucaoModal() {
   const colabSel = document.getElementById('dev-colab');
   colabSel.innerHTML = '<option value="">-- Selecionar --</option>' +
-    allColabs.filter(c => c.ativo).map(c => `<option value="${c.id}" data-nome="${c.nome}" data-num="${c.numero_mecanografico}" data-func="${c.funcao||''}">${c.nome} (${c.numero_mecanografico})</option>`).join('');
+    allColabs.filter(c => c.ativo).map(c => `<option value="${esc(c.id)}" data-nome="${esc(c.nome)}" data-num="${esc(c.numero_mecanografico)}" data-func="${esc(c.funcao||'')}">${esc(c.nome)} (${esc(c.numero_mecanografico)})</option>`).join('');
 
   // Pre-select if coming from historico
   const histSel = document.getElementById('hist-colab-select');
@@ -2552,7 +2557,7 @@ async function loadDevolucaoEpis() {
 
   list.innerHTML = epis.map(([epiId, v]) => `
     <div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:8px;margin-bottom:8px;align-items:center;">
-      <span style="font-size:13px;">${v.epi?.nome || ''}${v.epi?.tamanho ? ' ('+v.epi.tamanho+')' : ''}</span>
+      <span style="font-size:13px;">${esc((v.epi?.nome || '') + (v.epi?.tamanho ? ' ('+v.epi.tamanho+')' : ''))}</span>
       <span style="font-size:13px;font-weight:600;">${v.total}</span>
       <input type="number" id="dev-qtd-${epiId}" min="0" max="${v.total}" value="${v.total}" style="padding:6px;border:1.5px solid var(--gray-200);border-radius:6px;font-size:13px;">
       <select id="dev-estado-${epiId}" style="padding:6px;border:1.5px solid var(--gray-200);border-radius:6px;font-size:13px;">
@@ -2741,11 +2746,11 @@ function renderFornecedores() {
   }
   body.innerHTML = allFornecedores.map(f => `
     <tr>
-      <td><strong style="cursor:pointer;color:var(--navy);text-decoration:underline;" onclick="openFornecedorDetalhe('${f.id}')">${f.nome}</strong></td>
-      <td>${f.telefone || '—'}</td>
-      <td>${f.email || '—'}</td>
-      <td>${f.nif || '—'}</td>
-      <td>${isAdmin ? `<button class="btn btn-outline btn-sm" onclick="openEditFornecedorModal('${f.id}')">✏️ Editar</button>` : ''}</td>
+      <td><strong style="cursor:pointer;color:var(--navy);text-decoration:underline;" onclick="openFornecedorDetalhe(${jsArg(f.id)})">${esc(f.nome)}</strong></td>
+      <td>${esc(f.telefone || '—')}</td>
+      <td>${esc(f.email || '—')}</td>
+      <td>${esc(f.nif || '—')}</td>
+      <td>${isAdmin ? `<button class="btn btn-outline btn-sm" onclick="openEditFornecedorModal(${jsArg(f.id)})">✏️ Editar</button>` : ''}</td>
     </tr>
   `).join('');
   // Show admin buttons
@@ -2841,9 +2846,9 @@ async function openFornecedorDetalhe(fornId) {
 
   document.getElementById('modal-forn-title').textContent = '🏢 ' + f.nome;
   document.getElementById('forn-detalhe-info').innerHTML = `
-    <div><span style="color:var(--gray-400);font-size:12px;">Telefone</span><br><strong>${f.telefone || '—'}</strong></div>
-    <div><span style="color:var(--gray-400);font-size:12px;">Email</span><br><strong>${f.email || '—'}</strong></div>
-    <div><span style="color:var(--gray-400);font-size:12px;">NIF</span><br><strong>${f.nif || '—'}</strong></div>
+    <div><span style="color:var(--gray-400);font-size:12px;">Telefone</span><br><strong>${esc(f.telefone || '—')}</strong></div>
+    <div><span style="color:var(--gray-400);font-size:12px;">Email</span><br><strong>${esc(f.email || '—')}</strong></div>
+    <div><span style="color:var(--gray-400);font-size:12px;">NIF</span><br><strong>${esc(f.nif || '—')}</strong></div>
   `;
 
   // Load entradas for this fornecedor
@@ -2877,9 +2882,9 @@ async function openFornecedorDetalhe(fornId) {
 
     body.innerHTML = Object.values(grouped).map(g => `
       <tr>
-        <td>${g.nsap}</td>
-        <td><strong>${g.nome}</strong></td>
-        <td>${g.tamanho}</td>
+        <td>${esc(g.nsap)}</td>
+        <td><strong>${esc(g.nome)}</strong></td>
+        <td>${esc(g.tamanho)}</td>
         <td><strong>${g.totalQtd}</strong></td>
         <td>${g.totalKz > 0 ? g.totalKz.toLocaleString('pt-PT') + ' Kz' : '—'}</td>
         <td>${g.totalUsd > 0 ? '$' + g.totalUsd.toLocaleString('pt-PT') : '—'}</td>
