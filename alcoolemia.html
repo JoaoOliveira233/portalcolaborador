@@ -373,6 +373,11 @@ async function sbFetchAll(build) {
   return { data: all, error };
 }
 
+// Segurança: mostrar texto da base de dados como texto, nunca como código HTML
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+// Segurança: valor seguro para usar como argumento dentro de onclick="..."
+function jsArg(s) { return esc(JSON.stringify(String(s ?? ''))); }
+
 const SUPABASE_URL = 'https://qumkxsztptvpgqywenmd.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF1bWt4c3p0cHR2cGdxeXdlbm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ1OTAwMzIsImV4cCI6MjA5MDE2NjAzMn0.gxewTnfX-DxXWPIsb8rTbKvDng-jRI21bo8LOCbNzrI';
 const { createClient } = supabase;
@@ -509,13 +514,13 @@ function populateDropdowns() {
     const sel = document.getElementById(id);
     if (!sel) return;
     const cur = sel.value;
-    sel.innerHTML = '<option value="">-- Seleccionar --</option>' + allColabs.map(c => `<option value="${c.id}">${c.nome}</option>`).join('');
+    sel.innerHTML = '<option value="">-- Seleccionar --</option>' + allColabs.map(c => `<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join('');
     if (cur) sel.value = cur;
   });
   ['reg-centro','filter-centro'].forEach(id => {
     const sel = document.getElementById(id);
     const cur = sel.value;
-    sel.innerHTML = '<option value="">-- Seleccionar --</option>' + allCentros.map(c => `<option value="${c.id}">${c.nome}${c.codigo ? ' ['+c.codigo+']' : ''}</option>`).join('');
+    sel.innerHTML = '<option value="">-- Seleccionar --</option>' + allCentros.map(c => `<option value="${esc(c.id)}">${esc(c.nome)}${esc(c.codigo ? ' ['+c.codigo+']' : '')}</option>`).join('');
     if (cur) sel.value = cur;
   });
 }
@@ -734,16 +739,16 @@ function renderHistorico() {
   const isAdmin = currentProfile?.role === 'admin';
   if (!lista.length) { body.innerHTML = '<tr><td colspan="9" class="empty-state"><div class="empty-icon">🧪</div>Sem registos</td></tr>'; return; }
   body.innerHTML = lista.map(r => `<tr>
-    <td>${r.data ? new Date(r.data).toLocaleString('pt-PT') : '-'}</td>
-    <td><strong>${r.colaboradores?.nome || '-'}</strong></td>
-    <td>${r.colaboradores?.numero_mecanografico || '-'}</td>
-    <td>${r.centros_custo?.nome || '-'}</td>
-    <td>${r.valor_teste1?.toFixed(3)}</td>
-    <td>${r.valor_teste2?.toFixed(3)}</td>
-    <td><span class="badge ${resBadge[r.resultado] || 'badge-gray'}">${resLabel[r.resultado] || r.resultado}</span></td>
-    <td style="font-size:12px;">${r.profiles?.nome || '-'}</td>
-    <td><button class="btn btn-outline btn-sm" onclick="reimprirGuia('${r.id}')">🖨️ ${(r.numero_via || 1) + 1}ª via</button></td>
-    <td>${currentProfile?.role === 'admin' ? `<button class="btn btn-danger btn-sm" onclick="deleteRegisto('${r.id}')">🗑️</button>` : '<span></span>'}</td>
+    <td>${esc(r.data ? new Date(r.data).toLocaleString('pt-PT') : '-')}</td>
+    <td><strong>${esc(r.colaboradores?.nome || '-')}</strong></td>
+    <td>${esc(r.colaboradores?.numero_mecanografico || '-')}</td>
+    <td>${esc(r.centros_custo?.nome || '-')}</td>
+    <td>${esc(r.valor_teste1?.toFixed(3))}</td>
+    <td>${esc(r.valor_teste2?.toFixed(3))}</td>
+    <td><span class="badge ${resBadge[r.resultado] || 'badge-gray'}">${esc(resLabel[r.resultado] || r.resultado)}</span></td>
+    <td style="font-size:12px;">${esc(r.profiles?.nome || '-')}</td>
+    <td><button class="btn btn-outline btn-sm" onclick="reimprirGuia(${jsArg(r.id)})">🖨️ ${(r.numero_via || 1) + 1}ª via</button></td>
+    <td>${currentProfile?.role === 'admin' ? `<button class="btn btn-danger btn-sm" onclick="deleteRegisto(${jsArg(r.id)})">🗑️</button>` : '<span></span>'}</td>
   </tr>`).join('');
 }
 
@@ -777,13 +782,13 @@ function renderPorCentro() {
   const body = document.getElementById('centro-hist-body');
   if (!lista.length) { body.innerHTML = '<tr><td colspan="7" class="empty-state">Sem registos</td></tr>'; return; }
   body.innerHTML = lista.map(r => `<tr>
-    <td>${r.data ? new Date(r.data).toLocaleString('pt-PT') : '-'}</td>
-    <td><strong>${r.colaboradores?.nome || '-'}</strong></td>
-    <td>${r.colaboradores?.numero_mecanografico || '-'}</td>
-    <td>${r.valor_teste1?.toFixed(3)}</td>
-    <td>${r.valor_teste2?.toFixed(3)}</td>
-    <td><span class="badge ${resBadge[r.resultado] || 'badge-gray'}">${resLabel[r.resultado] || r.resultado}</span></td>
-    <td style="font-size:12px;">${r.profiles?.nome || '-'}</td>
+    <td>${esc(r.data ? new Date(r.data).toLocaleString('pt-PT') : '-')}</td>
+    <td><strong>${esc(r.colaboradores?.nome || '-')}</strong></td>
+    <td>${esc(r.colaboradores?.numero_mecanografico || '-')}</td>
+    <td>${esc(r.valor_teste1?.toFixed(3))}</td>
+    <td>${esc(r.valor_teste2?.toFixed(3))}</td>
+    <td><span class="badge ${resBadge[r.resultado] || 'badge-gray'}">${esc(resLabel[r.resultado] || r.resultado)}</span></td>
+    <td style="font-size:12px;">${esc(r.profiles?.nome || '-')}</td>
   </tr>`).join('');
 }
 
@@ -792,10 +797,10 @@ function renderCentros() {
   const body = document.getElementById('centros-body');
   if (!allCentros.length) { body.innerHTML = '<tr><td colspan="4" class="empty-state"><div class="empty-icon">🏗️</div>Sem centros de custo</td></tr>'; return; }
   body.innerHTML = allCentros.map(c => `<tr>
-    <td>${c.codigo || '—'}</td>
-    <td><strong>${c.nome}</strong></td>
-    <td>${c.logo_cliente ? `<img src="data:image/png;base64,${c.logo_cliente}" style="height:28px;object-fit:contain;">` : '—'}</td>
-    <td>${isAdmin ? `<button class="btn btn-outline btn-sm" onclick="openEditCentroModal('${c.id}')">✏️ Editar</button>` : ''}</td>
+    <td>${esc(c.codigo || '—')}</td>
+    <td><strong>${esc(c.nome)}</strong></td>
+    <td>${c.logo_cliente ? `<img src="data:image/png;base64,${esc(c.logo_cliente)}" style="height:28px;object-fit:contain;">` : '—'}</td>
+    <td>${isAdmin ? `<button class="btn btn-outline btn-sm" onclick="openEditCentroModal(${jsArg(c.id)})">✏️ Editar</button>` : ''}</td>
   </tr>`).join('');
 }
 
@@ -1077,7 +1082,7 @@ async function renderDashboard() {
     el.innerHTML = sorted.map(([nome, count], i) => `
       <div style="margin-bottom:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-          <span style="font-size:14px;font-weight:600;">${i+1}. ${nome}</span>
+          <span style="font-size:14px;font-weight:600;">${i+1}. ${esc(nome)}</span>
           <span class="badge ${badgeCls}">${count} ocorrência${count>1?'s':''}</span>
         </div>
         <div style="background:var(--gray-100);border-radius:6px;height:8px;">
@@ -1149,7 +1154,7 @@ async function renderDashboard() {
   document.getElementById('dash-chart-legend').innerHTML = labels.map((l, i) => `
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
       <div style="width:13px;height:13px;border-radius:3px;background:${doughnutColors[i]};flex-shrink:0;"></div>
-      <div><div style="font-size:13px;font-weight:600;">${l}</div>
+      <div><div style="font-size:13px;font-weight:600;">${esc(l)}</div>
       <div style="font-size:12px;color:var(--gray-400);">${ccTotal[l]} testes (${Math.round((ccTotal[l]||0)/totalSum*100)}%)</div></div>
     </div>`).join('');
   _dashChart.push(new Chart(document.getElementById('dash-chart-positivos'), chartOpts(ccPos, 'rgba(234,88,12,0.8)')));
