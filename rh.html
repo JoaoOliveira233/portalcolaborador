@@ -228,6 +228,11 @@ const LOGO_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAqwAAAFACAYAAAB5rC5UAAABCGlDQ1BJQ0MgUH
 document.getElementById('login-logo-img').src = 'data:image/png;base64,' + LOGO_B64;
 document.getElementById('topbar-logo-img').src = 'data:image/png;base64,' + LOGO_B64;
 
+// Níveis por módulo: sem_acesso < consulta < operador < gestor < admin
+let NIVEL = 'sem_acesso';
+const NIVEIS_ORDEM = ['sem_acesso', 'consulta', 'operador', 'gestor', 'admin'];
+const NIVEL_LABEL = { sem_acesso: 'Sem acesso', consulta: 'Consulta', operador: 'Operador', gestor: 'Gestor', admin: 'Admin' };
+function pode(minimo) { return NIVEIS_ORDEM.indexOf(NIVEL) >= NIVEIS_ORDEM.indexOf(minimo); }
 const roleLabels = {"admin":"Administrador","tqs":"Técnico QSA","apontador":"Apontador","mecanico":"Mecânico","gestor_oficina":"Gestor de Oficina","viewer":"Visualizador"};
 
 (async () => {
@@ -261,16 +266,21 @@ async function doLogout() {
 async function loadProfile() {
   const { data, error } = await sb.from('profiles').select('*').eq('id', currentUser.id).single();
   if (error || !data) { showAlert('login-alert', 'Erro ao carregar perfil.', 'error'); await sb.auth.signOut(); return; }
-  if (!data.ativo && data.role !== 'admin') { showAlert('login-alert', 'Conta aguarda aprovação.', 'warn'); await sb.auth.signOut(); return; }
+  if (!data.ativo) { showAlert('login-alert', 'Conta aguarda aprovação.', 'warn'); await sb.auth.signOut(); return; }
+  // Permissão neste módulo (tabela acessos, decidida no servidor)
+  const { data: nivel, error: nivelErr } = await sb.rpc('eip_nivel', { p_modulo: 'rh' });
+  if (nivelErr) { showAlert('login-alert', 'Erro ao verificar permissões: ' + nivelErr.message, 'error'); await sb.auth.signOut(); return; }
+  if (!nivel || nivel === 'sem_acesso') { showAlert('login-alert', 'Não tem acesso ao Portal RH. Peça acesso ao administrador.', 'warn'); await sb.auth.signOut(); return; }
+  NIVEL = nivel;
   currentProfile = data;
   document.getElementById('login-screen').style.display = 'none';
   document.getElementById('app-screen').style.display = 'flex';
   const nomeCompleto = data.nome || data.email;
   document.getElementById('topbar-user-name').textContent = window.innerWidth < 768 ? nomeCompleto.split(' ')[0] : nomeCompleto;
-  document.getElementById('topbar-user-role').textContent = roleLabels[data.role] || data.role;
+  document.getElementById('topbar-user-role').textContent = 'RH · ' + (NIVEL_LABEL[NIVEL] || NIVEL);
 
-  const isAdmin = data.role === 'admin';
-  document.querySelectorAll('.admin-only').forEach(el => el.style.display = isAdmin ? 'inline-flex' : 'none');
+  // Operador ou superior pode criar colaboradores
+  document.querySelectorAll('.admin-only').forEach(el => el.style.display = pode('operador') ? 'inline-flex' : 'none');
 
   await loadColabs();
 }
@@ -290,7 +300,7 @@ async function loadColabs() {
 }
 
 function renderColabs() {
-  const isAdmin = currentProfile?.role === 'admin';
+  const podeEditar = pode('gestor');
   const body = document.getElementById('colab-body');
   if (!allColabs.length) { body.innerHTML = '<tr><td colspan="5" class="empty-state"><div class="empty-icon">👷</div>Sem colaboradores</td></tr>'; return; }
   body.innerHTML = allColabs.map(c => `
@@ -299,7 +309,7 @@ function renderColabs() {
       <td>${esc(c.numero_mecanografico)}</td>
       <td>${esc(c.funcao || '—')}</td>
       <td><span class="badge ${c.ativo ? 'badge-green' : 'badge-gray'}">${c.ativo ? 'Ativo' : 'Inativo'}</span></td>
-      <td>${isAdmin ? `<button class="btn btn-outline btn-sm" onclick="editColab(${jsArg(c.id)})">✏️ Editar</button>` : ''}</td>
+      <td>${podeEditar ? `<button class="btn btn-outline btn-sm" onclick="editColab(${jsArg(c.id)})">✏️ Editar</button>` : ''}</td>
     </tr>
   `).join('');
 }
@@ -318,6 +328,7 @@ function openColabModal() {
 }
 
 function editColab(id) {
+  if (!pode('gestor')) return;
   const c = allColabs.find(x => x.id === id);
   if (!c) return;
   editingColabId = id;
@@ -326,7 +337,7 @@ function editColab(id) {
   document.getElementById('c-num').value = c.numero_mecanografico;
   document.getElementById('c-funcao').value = c.funcao || '';
   document.getElementById('c-ativo').value = c.ativo ? 'true' : 'false';
-  document.getElementById('btn-delete-colab').style.display = 'inline-flex';
+  document.getElementById('btn-delete-colab').style.display = pode('admin') ? 'inline-flex' : 'none';
   document.getElementById('colab-alert').innerHTML = '';
   openModal('modal-colab');
 }
@@ -347,6 +358,7 @@ async function saveColab() {
 }
 
 async function deleteColab() {
+  if (!pode('admin')) return;
   const c = allColabs.find(x => x.id === editingColabId);
   if (!confirm('Apagar o colaborador "' + c?.nome + '"?')) return;
   const { error } = await sb.from('colaboradores').delete().eq('id', editingColabId);
