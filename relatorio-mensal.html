@@ -616,6 +616,11 @@ async function sbFetchAll(build) {
   return { data: all, error };
 }
 
+// Segurança: mostrar texto da base de dados como texto, nunca como código HTML
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+// Segurança: valor seguro para usar como argumento dentro de onclick="..."
+function jsArg(s) { return esc(JSON.stringify(String(s ?? ''))); }
+
 const SUPABASE_URL = 'https://qumkxsztptvpgqywenmd.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF1bWt4c3p0cHR2cGdxeXdlbm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ1OTAwMzIsImV4cCI6MjA5MDE2NjAzMn0.gxewTnfX-DxXWPIsb8rTbKvDng-jRI21bo8LOCbNzrI';
 const { createClient } = supabase;
@@ -735,14 +740,14 @@ async function loadAll() {
 }
 
 function populateCCSelects() {
-  const opts = allCentros.map(c => `<option value="${c.id}">${c.nome}${c.codigo ? ' ['+c.codigo+']' : ''}</option>`).join('');
+  const opts = allCentros.map(c => `<option value="${esc(c.id)}">${esc(c.nome)}${esc(c.codigo ? ' ['+c.codigo+']' : '')}</option>`).join('');
   ['novo-cc'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.innerHTML = '<option value="">-- Seleccionar --</option>' + opts;
   });
-  const listOpts = '<option value="">Todos os centros de custo</option>' + allCentros.map(c => `<option value="${c.id}">${c.nome}</option>`).join('');
+  const listOpts = '<option value="">Todos os centros de custo</option>' + allCentros.map(c => `<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join('');
   document.getElementById('f-cc-lista').innerHTML = listOpts;
-  const grafOpts = '<option value="">-- Seleccionar --</option>' + allCentros.map(c => `<option value="${c.id}">${c.nome}</option>`).join('');
+  const grafOpts = '<option value="">-- Seleccionar --</option>' + allCentros.map(c => `<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join('');
   document.getElementById('f-cc-graf').innerHTML = grafOpts;
 }
 
@@ -794,13 +799,13 @@ function renderLista() {
   }
   el.innerHTML = lista.map(r => `<div class="rel-item">
     <div>
-      <div style="font-weight:700;font-size:14px;">${MESES[r.mes-1]} ${r.ano} — ${r.centros_custo?.nome || '?'}</div>
-      <div style="font-size:11px;color:var(--gray-400);margin-top:2px;">Responsável: ${r.profiles?.nome || '-'}</div>
+      <div style="font-weight:700;font-size:14px;">${esc(MESES[r.mes-1])} ${esc(r.ano)} — ${esc(r.centros_custo?.nome || '?')}</div>
+      <div style="font-size:11px;color:var(--gray-400);margin-top:2px;">Responsável: ${esc(r.profiles?.nome || '-')}</div>
     </div>
     <div style="display:flex;gap:6px;">
-      <button class="btn btn-outline btn-sm" onclick="abrirRelatorio('${r.id}')">✏️ Editar</button>
-      <button class="btn btn-outline btn-sm" onclick="gerarPDFById('${r.id}')">📄 PDF</button>
-      <button class="btn btn-danger btn-sm" onclick="deleteRelatorio('${r.id}')">🗑️</button>
+      <button class="btn btn-outline btn-sm" onclick="abrirRelatorio(${jsArg(r.id)})">✏️ Editar</button>
+      <button class="btn btn-outline btn-sm" onclick="gerarPDFById(${jsArg(r.id)})">📄 PDF</button>
+      <button class="btn btn-danger btn-sm" onclick="deleteRelatorio(${jsArg(r.id)})">🗑️</button>
     </div>
   </div>`).join('');
 }
@@ -915,7 +920,7 @@ async function loadAlcoolemiaMes(ccId, mes, ano) {
 function renderTrabalhos() {
   const el = document.getElementById('trabalhos-lista');
   if (!trabalhos.length) { el.innerHTML = '<div style="color:var(--gray-400);font-size:12px;padding:6px 0;">Sem trabalhos adicionados.</div>'; return; }
-  el.innerHTML = trabalhos.map((t,i) => `<div class="trabalho-item"><span>${i+1}. ${t}</span><button class="btn btn-danger btn-sm" onclick="removeTrabalho(${i})">✕</button></div>`).join('');
+  el.innerHTML = trabalhos.map((t,i) => `<div class="trabalho-item"><span>${i+1}. ${esc(t)}</span><button class="btn btn-danger btn-sm" onclick="removeTrabalho(${i})">✕</button></div>`).join('');
 }
 function addTrabalho() {
   const inp = document.getElementById('new-trabalho');
@@ -939,10 +944,10 @@ function renderAcidLista(elId, lista, tipo) {
   }
   el.innerHTML = lista.map((a,i) => `<div class="acid-card">
     <div style="flex:1;">
-      <div style="font-weight:600;font-size:13px;">${(a.trabalhadores||[]).join(', ') || 'Sem trabalhadores'}</div>
+      <div style="font-weight:600;font-size:13px;">${esc((a.trabalhadores||[]).join(', ') || 'Sem trabalhadores')}</div>
       ${a.data ? `<div style="font-size:11px;color:var(--gray-400);">${new Date(a.data+'T00:00:00').toLocaleDateString('pt-PT')}</div>` : ''}
-      ${a.causa ? `<div style="font-size:12px;color:var(--gray-600);margin-top:3px;white-space:pre-wrap;">${a.causa}</div>` : ''}
-      ${tipo==='baixa' && a.dias ? `<span class="badge badge-blue">${a.dias} dia${a.dias>1?'s':''}</span>` : ''}
+      ${a.causa ? `<div style="font-size:12px;color:var(--gray-600);margin-top:3px;white-space:pre-wrap;">${esc(a.causa)}</div>` : ''}
+      ${tipo==='baixa' && a.dias ? `<span class="badge badge-blue">${esc(a.dias)} dia${esc(a.dias>1?'s':'')}</span>` : ''}
     </div>
   </div>`).join('');
 }
@@ -968,7 +973,7 @@ function openAcidModal(tipo, idx) {
 
 function renderTrabalhadores() {
   const el = document.getElementById('acid-trabalhadores-lista');
-  const colabOpts = '<option value="">-- Seleccionar --</option>' + allColabs.map(c => `<option value="${c.nome}">${c.nome}${c.numero_mecanografico ? ' ('+c.numero_mecanografico+')' : ''}</option>`).join('');
+  const colabOpts = '<option value="">-- Seleccionar --</option>' + allColabs.map(c => `<option value="${esc(c.nome)}">${esc(c.nome)}${esc(c.numero_mecanografico ? ' ('+c.numero_mecanografico+')' : '')}</option>`).join('');
   if (!_acidTrabalhadores.length) _acidTrabalhadores = [''];
   el.innerHTML = _acidTrabalhadores.map((t,i) => `<div class="acid-envolvido">
     <select onchange="_acidTrabalhadores[${i}]=this.value;renderTrabalhadores()" style="flex:1;padding:7px 10px;border:1.5px solid var(--gray-200);border-radius:4px;font-size:13px;font-family:'Barlow',sans-serif;">${colabOpts}</select>
@@ -1926,12 +1931,12 @@ async function renderFotoGrid() {
 
   grid.innerHTML = items.map(f => `
     <div class="foto-item" id="foto-item-${f.i}">
-      <img src="${f.src}" alt="Foto ${f.i+1}" onerror="this.src=''">
+      <img src="${esc(f.src)}" alt="Foto ${f.i+1}" onerror="this.src=''">
       <div class="foto-item-actions">
         <button class="btn btn-danger btn-sm" onclick="deleteFoto(${f.i})" title="Apagar">🗑️</button>
       </div>
       <div class="foto-item-legenda">
-        <input type="text" placeholder="Legenda..." value="${f.legenda||''}" oninput="updateLegenda(${f.i}, this.value)">
+        <input type="text" placeholder="Legenda..." value="${esc(f.legenda||'')}" oninput="updateLegenda(${f.i}, this.value)">
       </div>
     </div>`).join('');
 
@@ -2088,7 +2093,7 @@ function populateFilterCC(elId) {
   const el = document.getElementById(elId);
   if (!el) return;
   const cur = el.value;
-  el.innerHTML = '<option value="">Todos</option>' + allCentros.map(c => `<option value="${c.id}">${c.nome}</option>`).join('');
+  el.innerHTML = '<option value="">Todos</option>' + allCentros.map(c => `<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join('');
   if (cur) el.value = cur;
 }
 
@@ -2102,13 +2107,13 @@ function renderAcidBaixaLista() {
   const tbody = document.getElementById('acid-baixa-tbody');
   if (!lista.length) { tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:24px;color:var(--gray-400);">Sem registos</td></tr>'; return; }
   tbody.innerHTML = lista.map(r => `<tr>
-    <td>${r.data ? new Date(r.data+'T00:00:00').toLocaleDateString('pt-PT') : '-'}</td>
-    <td>${r.centros_custo?.nome || '-'}</td>
-    <td style="font-size:12px;">${(r.trabalhadores||[]).join(', ') || '-'}</td>
-    <td style="font-size:12px;white-space:pre-wrap;">${r.causa || '-'}</td>
-    <td><strong>${r.dias_perdidos || 0}</strong></td>
-    <td style="font-size:12px;white-space:pre-wrap;">${r.medida_correctiva || '-'}</td>
-    <td><button class="btn btn-outline btn-sm" onclick="openRegistoModal('baixa','${r.id}')">✏️</button></td>
+    <td>${esc(r.data ? new Date(r.data+'T00:00:00').toLocaleDateString('pt-PT') : '-')}</td>
+    <td>${esc(r.centros_custo?.nome || '-')}</td>
+    <td style="font-size:12px;">${esc((r.trabalhadores||[]).join(', ') || '-')}</td>
+    <td style="font-size:12px;white-space:pre-wrap;">${esc(r.causa || '-')}</td>
+    <td><strong>${esc(r.dias_perdidos || 0)}</strong></td>
+    <td style="font-size:12px;white-space:pre-wrap;">${esc(r.medida_correctiva || '-')}</td>
+    <td><button class="btn btn-outline btn-sm" onclick="openRegistoModal('baixa',${jsArg(r.id)})">✏️</button></td>
   </tr>`).join('');
 }
 
@@ -2118,12 +2123,12 @@ function renderAcidSemLista() {
   const tbody = document.getElementById('acid-sem-tbody');
   if (!lista.length) { tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--gray-400);">Sem registos</td></tr>'; return; }
   tbody.innerHTML = lista.map(r => `<tr>
-    <td>${r.data ? new Date(r.data+'T00:00:00').toLocaleDateString('pt-PT') : '-'}</td>
-    <td>${r.centros_custo?.nome || '-'}</td>
-    <td style="font-size:12px;">${(r.trabalhadores||[]).join(', ') || '-'}</td>
-    <td style="font-size:12px;white-space:pre-wrap;">${r.causa || '-'}</td>
-    <td style="font-size:12px;white-space:pre-wrap;">${r.medida_correctiva || '-'}</td>
-    <td><button class="btn btn-outline btn-sm" onclick="openRegistoModal('sem','${r.id}')">✏️</button></td>
+    <td>${esc(r.data ? new Date(r.data+'T00:00:00').toLocaleDateString('pt-PT') : '-')}</td>
+    <td>${esc(r.centros_custo?.nome || '-')}</td>
+    <td style="font-size:12px;">${esc((r.trabalhadores||[]).join(', ') || '-')}</td>
+    <td style="font-size:12px;white-space:pre-wrap;">${esc(r.causa || '-')}</td>
+    <td style="font-size:12px;white-space:pre-wrap;">${esc(r.medida_correctiva || '-')}</td>
+    <td><button class="btn btn-outline btn-sm" onclick="openRegistoModal('sem',${jsArg(r.id)})">✏️</button></td>
   </tr>`).join('');
 }
 
@@ -2133,12 +2138,12 @@ function renderNMLista() {
   const tbody = document.getElementById('nm-tbody');
   if (!lista.length) { tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--gray-400);">Sem registos</td></tr>'; return; }
   tbody.innerHTML = lista.map(r => `<tr>
-    <td>${r.data ? new Date(r.data+'T00:00:00').toLocaleDateString('pt-PT') : '-'}</td>
-    <td>${r.centros_custo?.nome || '-'}</td>
-    <td style="font-size:12px;">${(r.trabalhadores||[]).join(', ') || '-'}</td>
-    <td style="font-size:12px;white-space:pre-wrap;">${r.descricao || '-'}</td>
-    <td style="font-size:12px;white-space:pre-wrap;">${r.medida_correctiva || '-'}</td>
-    <td><button class="btn btn-outline btn-sm" onclick="openRegistoModal('nm','${r.id}')">✏️</button></td>
+    <td>${esc(r.data ? new Date(r.data+'T00:00:00').toLocaleDateString('pt-PT') : '-')}</td>
+    <td>${esc(r.centros_custo?.nome || '-')}</td>
+    <td style="font-size:12px;">${esc((r.trabalhadores||[]).join(', ') || '-')}</td>
+    <td style="font-size:12px;white-space:pre-wrap;">${esc(r.descricao || '-')}</td>
+    <td style="font-size:12px;white-space:pre-wrap;">${esc(r.medida_correctiva || '-')}</td>
+    <td><button class="btn btn-outline btn-sm" onclick="openRegistoModal('nm',${jsArg(r.id)})">✏️</button></td>
   </tr>`).join('');
 }
 
@@ -2148,14 +2153,14 @@ function renderTSTLista() {
   const tbody = document.getElementById('tst-tbody');
   if (!lista.length) { tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--gray-400);">Sem registos</td></tr>'; return; }
   tbody.innerHTML = lista.map(r => `<tr>
-    <td>${r.data ? new Date(r.data+'T00:00:00').toLocaleDateString('pt-PT') : '-'}</td>
-    <td>${r.centros_custo?.nome || '-'}</td>
-    <td>${r.formador || '-'}</td>
-    <td style="font-size:12px;white-space:pre-wrap;">${(r.temas||[]).join('\n') || '-'}</td>
-    <td>${r.num_participantes || 0}</td>
-    <td>${r.duracao ? r.duracao+'min' : '-'}</td>
-    <td>${r.avaliacao_geral ? `<span class="badge ${AVAL_COLOR[r.avaliacao_geral]}">${AVAL_LABEL[r.avaliacao_geral]}</span>` : '-'}</td>
-    <td><button class="btn btn-outline btn-sm" onclick="openTSTModal('${r.id}')">✏️</button></td>
+    <td>${esc(r.data ? new Date(r.data+'T00:00:00').toLocaleDateString('pt-PT') : '-')}</td>
+    <td>${esc(r.centros_custo?.nome || '-')}</td>
+    <td>${esc(r.formador || '-')}</td>
+    <td style="font-size:12px;white-space:pre-wrap;">${esc((r.temas||[]).join('\n') || '-')}</td>
+    <td>${esc(r.num_participantes || 0)}</td>
+    <td>${esc(r.duracao ? r.duracao+'min' : '-')}</td>
+    <td>${r.avaliacao_geral ? `<span class="badge ${AVAL_COLOR[r.avaliacao_geral]}">${esc(AVAL_LABEL[r.avaliacao_geral])}</span>` : '-'}</td>
+    <td><button class="btn btn-outline btn-sm" onclick="openTSTModal(${jsArg(r.id)})">✏️</button></td>
   </tr>`).join('');
 }
 
@@ -2172,7 +2177,7 @@ function openRegistoModal(tipo, id) {
 
   // Fill CC select
   const ccSel = document.getElementById('reg-cc');
-  ccSel.innerHTML = '<option value="">-- Seleccionar --</option>' + allCentros.map(c => `<option value="${c.id}">${c.nome}</option>`).join('');
+  ccSel.innerHTML = '<option value="">-- Seleccionar --</option>' + allCentros.map(c => `<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join('');
 
   // Find existing record
   const lista = tipo==='baixa' ? allAcidBaixa : tipo==='sem' ? allAcidSem : allNearMiss;
@@ -2193,7 +2198,7 @@ function openRegistoModal(tipo, id) {
 
 function renderRegTrabalhadores() {
   const el = document.getElementById('reg-trabalhadores-lista');
-  const opts = '<option value="">-- Seleccionar --</option>' + allColabs.map(c => `<option value="${c.nome}">${c.nome}${c.numero_mecanografico ? ' ('+c.numero_mecanografico+')':''}</option>`).join('');
+  const opts = '<option value="">-- Seleccionar --</option>' + allColabs.map(c => `<option value="${esc(c.nome)}">${esc(c.nome)}${esc(c.numero_mecanografico ? ' ('+c.numero_mecanografico+')':'')}</option>`).join('');
   el.innerHTML = _regTrabalhadores.map((t,i) => `
     <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
       <select onchange="_regTrabalhadores[${i}]=this.value" style="flex:1;padding:7px 10px;border:1.5px solid var(--gray-200);border-radius:4px;font-size:13px;font-family:'Barlow',sans-serif;">${opts}</select>
@@ -2260,7 +2265,7 @@ function openTSTModal(id) {
   document.getElementById('tst-id').value = id || '';
   document.getElementById('tst-alert').innerHTML = '';
   const ccSel = document.getElementById('tst-cc');
-  ccSel.innerHTML = '<option value="">-- Seleccionar --</option>' + allCentros.map(c => `<option value="${c.id}">${c.nome}</option>`).join('');
+  ccSel.innerHTML = '<option value="">-- Seleccionar --</option>' + allCentros.map(c => `<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join('');
   const r = (id && id !== '-1') ? allTST.find(x => x.id === id) : null;
   document.getElementById('tst-data').value = r?.data || '';
   ccSel.value = r?.centro_custo_id || '';
@@ -2279,7 +2284,7 @@ function renderTSTTemas() {
   if (!_tstTemas.length) { el.innerHTML = '<div style="font-size:12px;color:var(--gray-400);padding:4px 0;">Sem temas adicionados.</div>'; return; }
   el.innerHTML = _tstTemas.map((t,i) => `
     <div style="display:flex;align-items:center;gap:8px;padding:7px 10px;background:var(--gray-50);border-radius:6px;margin-bottom:6px;border:1px solid var(--gray-100);">
-      <span style="flex:1;font-size:13px;">${i+1}. ${t}</span>
+      <span style="flex:1;font-size:13px;">${i+1}. ${esc(t)}</span>
       <button class="btn btn-danger btn-sm" onclick="_tstTemas.splice(${i},1);renderTSTTemas()">✕</button>
     </div>`).join('');
 }
@@ -2332,10 +2337,10 @@ function renderMedidasCorrectivas(lista) {
   el.innerHTML = `<div class="table-wrap"><table>
     <thead><tr><th>Data</th><th>Tipo</th><th>Trabalhadores</th><th>Medida Correctiva</th></tr></thead>
     <tbody>${lista.map(m => `<tr>
-      <td>${m.data ? new Date(m.data+'T00:00:00').toLocaleDateString('pt-PT') : '-'}</td>
-      <td><span class="badge ${m.tipo==='Acidente com Baixa'?'badge-red':m.tipo==='Acidente sem Baixa'?'badge-orange':'badge-blue'}">${m.tipo}</span></td>
-      <td style="font-size:12px;">${(m.trabalhadores||[]).join(', ') || '-'}</td>
-      <td style="font-size:12px;">${m.medida}</td>
+      <td>${esc(m.data ? new Date(m.data+'T00:00:00').toLocaleDateString('pt-PT') : '-')}</td>
+      <td><span class="badge ${esc(m.tipo==='Acidente com Baixa'?'badge-red':m.tipo==='Acidente sem Baixa'?'badge-orange':'badge-blue')}">${esc(m.tipo)}</span></td>
+      <td style="font-size:12px;">${esc((m.trabalhadores||[]).join(', ') || '-')}</td>
+      <td style="font-size:12px;">${esc(m.medida)}</td>
     </tr>`).join('')}
     </tbody></table></div>`;
 }
@@ -2351,12 +2356,12 @@ function renderTSTNoRelatorio(lista) {
     <div class="table-wrap"><table>
       <thead><tr><th>Data</th><th>Formador</th><th>Temas</th><th>Participantes</th><th>Duração</th><th>Avaliação</th></tr></thead>
       <tbody>${lista.map(r => `<tr>
-        <td>${r.data ? new Date(r.data+'T00:00:00').toLocaleDateString('pt-PT') : '-'}</td>
-        <td>${r.formador || '-'}</td>
-        <td style="font-size:12px;white-space:pre-wrap;">${(r.temas||[]).join('\n') || '-'}</td>
-        <td>${r.num_participantes || 0}</td>
-        <td>${r.duracao ? r.duracao+'min' : '-'}</td>
-        <td>${r.avaliacao_geral ? `<span class="badge ${AVAL_COLOR[r.avaliacao_geral]}">${AVAL_LABEL[r.avaliacao_geral]}</span>` : '-'}</td>
+        <td>${esc(r.data ? new Date(r.data+'T00:00:00').toLocaleDateString('pt-PT') : '-')}</td>
+        <td>${esc(r.formador || '-')}</td>
+        <td style="font-size:12px;white-space:pre-wrap;">${esc((r.temas||[]).join('\n') || '-')}</td>
+        <td>${esc(r.num_participantes || 0)}</td>
+        <td>${esc(r.duracao ? r.duracao+'min' : '-')}</td>
+        <td>${r.avaliacao_geral ? `<span class="badge ${AVAL_COLOR[r.avaliacao_geral]}">${esc(AVAL_LABEL[r.avaliacao_geral])}</span>` : '-'}</td>
       </tr>`).join('')}</tbody>
     </table></div>`;
 }
@@ -2369,10 +2374,10 @@ function renderCentros() {
     return;
   }
   tbody.innerHTML = allCentros.map(c => `<tr>
-    <td>${c.codigo || '—'}</td>
-    <td><strong>${c.nome}</strong></td>
-    <td>${c.logo_cliente ? `<img src="data:image/png;base64,${c.logo_cliente}" style="height:28px;object-fit:contain;">` : '—'}</td>
-    <td><button class="btn btn-outline btn-sm" onclick="openEditCentroModal('${c.id}')">✏️ Editar</button></td>
+    <td>${esc(c.codigo || '—')}</td>
+    <td><strong>${esc(c.nome)}</strong></td>
+    <td>${c.logo_cliente ? `<img src="data:image/png;base64,${esc(c.logo_cliente)}" style="height:28px;object-fit:contain;">` : '—'}</td>
+    <td><button class="btn btn-outline btn-sm" onclick="openEditCentroModal(${jsArg(c.id)})">✏️ Editar</button></td>
   </tr>`).join('');
 }
 
@@ -2415,7 +2420,7 @@ function openEditCentroModal(id) {
   document.getElementById('c-logo-b64').value = c.logo_cliente || '';
   document.getElementById('c-logo-file').value = '';
   const prev = document.getElementById('c-logo-preview');
-  prev.innerHTML = c.logo_cliente ? `<img src="data:image/png;base64,${c.logo_cliente}" style="max-width:76px;max-height:36px;object-fit:contain;">` : 'Sem logo';
+  prev.innerHTML = c.logo_cliente ? `<img src="data:image/png;base64,${esc(c.logo_cliente)}" style="max-width:76px;max-height:36px;object-fit:contain;">` : 'Sem logo';
   document.getElementById('centro-alert').innerHTML = '';
   document.getElementById('btn-del-centro').style.display = '';
   document.getElementById('modal-centro-title').textContent = 'Editar Centro de Custo';
