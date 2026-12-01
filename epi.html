@@ -1278,64 +1278,6 @@ async function loadHistorico() {
   }).join('');
 }
 
-// ═══════════════════════════════ UTILIZADORES ═══════════════════════════════
-async function renderUtilizadores() {
-  const { data: users } = await sbFetchAll(() => sb.from('profiles').select('*').order('created_at'));
-  const pending = (users || []).filter(u => u.role === 'pendente' || !u.ativo);
-  const pendingList = document.getElementById('pending-list');
-  if (!pending.length) {
-    pendingList.innerHTML = '<div class="empty-state"><div class="empty-icon">✅</div>Sem pedidos pendentes</div>';
-  } else {
-    pendingList.innerHTML = pending.map(u => `
-      <div class="pending-card">
-        <div class="pending-info"><strong>${esc(u.nome || 'Sem nome')}</strong><br><span>${esc(u.email)}</span></div>
-        <div style="display:flex;gap:8px;">
-          <button class="btn btn-success btn-sm" onclick="approveUser(${jsArg(u.id)})">✅ Aprovar</button>
-          <button class="btn btn-danger btn-sm" onclick="rejectUser(${jsArg(u.id)})">❌ Recusar</button>
-        </div>
-      </div>
-    `).join('');
-  }
-
-  // Badge contagem
-  const n = pending.length;
-  const badge = document.getElementById('nav-pending');
-  badge.style.display = n ? 'inline-block' : 'none';
-  badge.textContent = n;
-
-  const body = document.getElementById('users-body');
-  const activeUsers = (users || []).filter(u => u.ativo && u.role !== 'pendente');
-  body.innerHTML = activeUsers.map(u => `
-    <tr>
-      <td><strong>${esc(u.nome || '—')}</strong><br><span style="font-size:12px;color:var(--gray-400);">${esc(u.email)}</span></td>
-      <td><span class="badge ${u.role === 'admin' ? 'badge-blue' : 'badge-gray'}">${u.role === 'admin' ? 'Admin' : 'Utilizador'}</span></td>
-      <td><span class="badge badge-green">Ativo</span></td>
-      <td style="font-size:13px;color:var(--gray-400);">${u.created_at?.slice(0,10) || ''}</td>
-      <td>${u.id !== currentUser.id ? `<button class="btn btn-danger btn-sm" onclick="removeUser(${jsArg(u.id)})">Remover</button>` : '<span style="font-size:12px;color:var(--gray-400);">(você)</span>'}</td>
-    </tr>
-  `).join('');
-}
-
-async function approveUser(id) {
-  await sb.from('profiles').update({ ativo: true, role: 'utilizador' }).eq('id', id);
-  renderUtilizadores();
-}
-async function rejectUser(id) {
-  if (!confirm('Tem a certeza que quer recusar este utilizador?')) return;
-  await sb.from('profiles').delete().eq('id', id);
-  renderUtilizadores();
-}
-async function removeUser(id) {
-  if (!confirm('Remover este utilizador do sistema?')) return;
-  // Tenta apagar o perfil, se nao conseguir desactiva
-  const { error } = await sb.from('profiles').delete().eq('id', id);
-  if (error) {
-    // Tem registos associados - apenas desactiva
-    await sb.from('profiles').update({ ativo: false }).eq('id', id);
-  }
-  renderUtilizadores();
-}
-
 // ═══════════════════════════════ STOCK MÍNIMO ═══════════════════════════════
 function openStockMinModal(id, nome, atual) {
   document.getElementById('sm-epi-id').value = id;

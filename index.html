@@ -218,6 +218,7 @@
           <div class="page-subtitle">Qualidade, Segurança e Ambiente — EIP Angola</div>
         </div>
       </div>
+      <div id="sem-modulos" class="empty-state" style="display:none;margin-bottom:16px;"><div class="empty-icon">🔒</div>Ainda não tem acesso a nenhum módulo. Peça acesso ao administrador.</div>
       <div class="module-grid">
         <a class="module-card" href="qsa.html">
           <div class="module-card-icon">🛡️</div>
@@ -288,7 +289,7 @@
           <table>
             <thead><tr>
               <th class="sortable" onclick="sortTable('users-body',0,'str')">Nome / Email</th>
-              <th class="sortable" onclick="sortTable('users-body',1,'str')" title="Papel antigo: continua a ser usado pelos módulos até passarem para as permissões por módulo">Papel (antigo)</th>
+              <th class="sortable" onclick="sortTable('users-body',1,'str')" title="Admin global: acesso total a todos os módulos e à página Utilizadores">Admin global</th>
               <th>Colaborador (RH)</th>
               <th>EPI</th>
               <th>EPC</th>
@@ -592,25 +593,37 @@ async function loadProfile() {
     document.getElementById('app-screen').style.display = 'flex';
     const nomeCompleto = data.nome || data.email;
     document.getElementById('topbar-user-name').textContent = window.innerWidth < 768 ? nomeCompleto.split(' ')[0] : nomeCompleto;
-    const roleLabels = {"admin": "Administrador", "tqs": "Técnico QSA", "apontador": "Apontador", "mecanico": "Mecânico", "gestor_oficina": "Gestor de Oficina", "encarregado": "Encarregado", "viewer": "Visualizador"};
-    const roleEl = document.getElementById('topbar-user-role');
-    if (roleEl) roleEl.textContent = roleLabels[data.role] || data.role;
     const isAdmin = data.role === 'admin';
-    const isTQS = data.role === 'tqs';
+    const roleEl = document.getElementById('topbar-user-role');
+    if (roleEl) roleEl.textContent = isAdmin ? 'Admin' : 'Utilizador';
     document.querySelectorAll('.admin-only').forEach(el => el.style.display = isAdmin ? 'inline-flex' : 'none');
     document.getElementById('nav-users').style.display = isAdmin ? 'flex' : 'none';
     document.getElementById('btn-novo-colab').style.display = isAdmin ? 'inline-flex' : 'none';
-    // TQS não pode aceder ao portal de oficina
-    if (isTQS) {
-      document.getElementById('nav-oficina').style.display = 'none';
-      const oficinaCard = document.querySelector('.module-card[href="oficina.html"]');
-      if (oficinaCard) oficinaCard.style.display = 'none';
-    }
+    await mostrarModulosPermitidos(isAdmin);
     await loadColabs();
     if (isAdmin) await renderUtilizadores();
   } catch(e) {
     showAlert('login-alert', 'Erro: ' + e.message, 'error');
   }
+}
+
+// Só mostra os cartões e atalhos dos módulos a que a pessoa tem acesso (página Utilizadores).
+// É só arrumação do ecrã: cada módulo volta a verificar o acesso no servidor.
+const MODULO_PAGINAS = { 'oficina.html': ['oficina'], 'armazem.html': ['armazem'], 'rh.html': ['rh'], 'qsa.html': ['epi', 'epc', 'alcoolemia', 'relatorio'] };
+async function mostrarModulosPermitidos(isAdmin) {
+  let meus = null;
+  if (!isAdmin) {
+    const { data, error } = await sb.from('acessos').select('modulo,nivel').eq('profile_id', currentUser.id);
+    if (!error) meus = new Set((data || []).filter(a => a.nivel && a.nivel !== 'sem_acesso').map(a => a.modulo));
+  }
+  let algum = false;
+  Object.entries(MODULO_PAGINAS).forEach(([href, mods]) => {
+    const ok = isAdmin || !meus || mods.some(m => meus.has(m));
+    if (ok) algum = true;
+    document.querySelectorAll(`.module-card[href="${href}"], .module-link[href="${href}"]`).forEach(el => el.style.display = ok ? '' : 'none');
+  });
+  const aviso = document.getElementById('sem-modulos');
+  if (aviso) aviso.style.display = algum ? 'none' : '';
 }
 
 function navigate(page) {
@@ -721,9 +734,6 @@ async function renderUtilizadores() {
 
   const body = document.getElementById('users-body');
   const activeUsers = (users || []).filter(u => u.ativo && u.role !== 'pendente');
-  const roles = ['admin','tqs','apontador','mecanico','gestor_oficina','encarregado','viewer'];
-  const roleLabel = { admin:'Admin', tqs:'TQS', apontador:'Apontador', mecanico:'Mecânico', gestor_oficina:'Gestor Oficina', encarregado:'Encarregado', viewer:'Viewer' };
-  const roleBadge = { admin:'badge-blue', tqs:'badge-green', apontador:'badge-blue', mecanico:'badge-gray', gestor_oficina:'badge-gray', encarregado:'badge-blue', viewer:'badge-gray' };
   // Permissões por módulo (tabela acessos) — se a tabela não existir, mostra "—"
   let acessos = null;
   try {
@@ -753,9 +763,10 @@ async function renderUtilizadores() {
       <td><strong>${esc(u.nome || '—')}</strong><br><span style="font-size:12px;color:var(--gray-400);">${esc(u.email)}</span></td>
       <td>
         ${u.id !== currentUser.id ? `
-        <select onchange="changeRole(${jsArg(u.id)}, this.value)" style="padding:4px 8px;border:1.5px solid var(--gray-200);border-radius:6px;font-size:12px;font-family:'Barlow',sans-serif;">
-          ${roles.map(r => `<option value="${r}" ${u.role===r?'selected':''}>${roleLabel[r]}</option>`).join('')}
-        </select>` : `<span class="badge badge-blue">Admin (você)</span>`}
+        <select onchange="changeAdminGlobal(${jsArg(u.id)}, ${jsArg(u.nome || u.email)}, this)" style="padding:4px 8px;border:1.5px solid var(--gray-200);border-radius:6px;font-size:12px;font-family:'Barlow',sans-serif;${u.role === 'admin' ? 'background:#fde8e8;' : ''}">
+          <option value="nao" ${u.role !== 'admin' ? 'selected' : ''}>Não</option>
+          <option value="sim" ${u.role === 'admin' ? 'selected' : ''}>Sim</option>
+        </select>` : `<span class="badge badge-blue">Sim (você)</span>`}
       </td>
       <td>${selColab(u)}</td>
       ${MODULOS.map(m => `<td>${selNivel(u, m)}</td>`).join('')}
@@ -773,9 +784,14 @@ async function approveUser(id) {
   renderUtilizadores();
 }
 
-async function changeRole(id, role) {
-  const { error } = await sb.from('profiles').update({ role }).eq('id', id);
-  if (error) { alert('Erro: ' + error.message); return renderUtilizadores(); }
+async function changeAdminGlobal(id, nome, sel) {
+  const sim = sel.value === 'sim';
+  const aviso = sim
+    ? 'Tornar ' + nome + ' Admin global?\n\nFica com acesso total a todos os módulos (incluindo apagar) e à página Utilizadores.'
+    : 'Retirar Admin global a ' + nome + '?\n\nPassa a ter só os níveis definidos em cada módulo.';
+  if (!confirm(aviso)) return renderUtilizadores();
+  const { error } = await sb.from('profiles').update({ role: sim ? 'admin' : 'viewer' }).eq('id', id);
+  if (error) alert('Erro: ' + error.message);
   renderUtilizadores();
 }
 async function changeColab(id, sel) {
@@ -798,16 +814,8 @@ async function changeAcesso(id, modulo, sel) {
   const { error } = await sb.from('acessos').upsert(
     { profile_id: id, modulo, nivel, updated_at: new Date().toISOString(), updated_by: currentUser.id },
     { onConflict: 'profile_id,modulo' });
-  // Enquanto o Armazém não passa para a tabela nova, manter também a tabela antiga sincronizada
-  let error2 = null;
-  if (!error && modulo === 'armazem') {
-    const antigo = nivel === 'sem_acesso' ? 'sem_acesso' : nivel === 'consulta' ? 'consulta' : 'operador';
-    ({ error: error2 } = await sb.from('arm_acessos').upsert(
-      { profile_id: id, nivel: antigo, updated_at: new Date().toISOString(), updated_by: currentUser.id },
-      { onConflict: 'profile_id' }));
-  }
   sel.disabled = false;
-  if (error || error2) { alert('Erro: ' + (error || error2).message); return renderUtilizadores(); }
+  if (error) { alert('Erro: ' + error.message); return renderUtilizadores(); }
   sel.setAttribute('style', nivelStyle(nivel));
 }
 async function rejectUser(id) {

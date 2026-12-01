@@ -78,6 +78,7 @@
     <a href="index.html" class="back-link">← Voltar ao Portal do Colaborador</a>
     <div class="page-title">Portal QSA</div>
     <div class="page-subtitle">Qualidade, Segurança e Ambiente — seleccione o módulo</div>
+    <div id="sem-modulos" style="display:none;background:white;border-radius:12px;padding:24px;text-align:center;color:var(--gray-600);margin-bottom:16px;">🔒 Ainda não tem acesso a nenhum módulo QSA. Peça acesso ao administrador.</div>
     <div class="module-grid">
       <a class="module-card" href="epi.html">
         <div class="module-card-icon">🦺</div>
@@ -127,6 +128,20 @@ async function showApp() {
   const { data: p } = await sb.from('profiles').select('nome,role,ativo').eq('id', user.id).single();
   if (!p || !p.ativo) { await sb.auth.signOut(); return; }
   document.getElementById('topbar-user').textContent = p.nome || user.email;
+  // Só mostra os cartões dos módulos a que a pessoa tem acesso (cada módulo volta a verificar no servidor)
+  const PAG = { 'epi.html': 'epi', 'epc.html': 'epc', 'alcoolemia.html': 'alcoolemia', 'relatorio-mensal.html': 'relatorio' };
+  let meus = null;
+  if (p.role !== 'admin') {
+    const { data: ac, error: acErr } = await sb.from('acessos').select('modulo,nivel').eq('profile_id', user.id);
+    if (!acErr) meus = new Set((ac || []).filter(a => a.nivel && a.nivel !== 'sem_acesso').map(a => a.modulo));
+  }
+  let algum = false;
+  Object.entries(PAG).forEach(([href, mod]) => {
+    const ok = !meus || meus.has(mod);
+    if (ok) algum = true;
+    document.querySelectorAll(`.module-card[href="${href}"]`).forEach(el => el.style.display = ok ? '' : 'none');
+  });
+  document.getElementById('sem-modulos').style.display = algum ? 'none' : '';
   document.getElementById('login-screen').style.display = 'none';
   document.getElementById('app-screen').style.display = 'flex';
 }
