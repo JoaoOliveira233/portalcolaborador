@@ -511,7 +511,7 @@
       </div>
     </div>
     <div class="modal-footer">
-      <button class="btn btn-danger btn-sm" onclick="deleteEpc()" style="margin-right:auto;">🗑️ Apagar</button>
+      <button class="btn btn-danger btn-sm" id="btn-delete-epc" onclick="deleteEpc()" style="margin-right:auto;">🗑️ Apagar</button>
       <button class="btn btn-outline" onclick="closeModal('modal-edit-epc')">Cancelar</button>
       <button class="btn btn-primary" onclick="saveEditEpc()">Guardar</button>
     </div>
@@ -705,50 +705,41 @@ async function doLogout() {
   document.getElementById('app-screen').style.display = 'none';
 }
 
+// Níveis por módulo: sem_acesso < consulta < operador < gestor < admin
+let NIVEL = 'sem_acesso';
+const NIVEIS_ORDEM = ['sem_acesso', 'consulta', 'operador', 'gestor', 'admin'];
+const NIVEL_LABEL = { sem_acesso: 'Sem acesso', consulta: 'Consulta', operador: 'Operador', gestor: 'Gestor', admin: 'Admin' };
+// A função ainda não foi criada no servidor (erro PGRST202 do Supabase)
+function funcaoEmFalta(err) { return !!err && (err.code === 'PGRST202' || /Could not find the function/i.test(err.message || '')); }
+function pode(minimo) { return NIVEIS_ORDEM.indexOf(NIVEL) >= NIVEIS_ORDEM.indexOf(minimo); }
+
 async function loadProfile() {
   try {
     const { data, error } = await sb.from('profiles').select('*').eq('id', currentUser.id).single();
     if (error || !data) { showAlert('login-alert', 'Erro ao carregar perfil.', 'error'); await sb.auth.signOut(); return; }
-    if (!data.ativo && data.role !== 'admin') { showAlert('login-alert', 'Conta aguarda aprovacao.', 'warn'); await sb.auth.signOut(); return; }
+    if (!data.ativo) { showAlert('login-alert', 'Conta aguarda aprovacao.', 'warn'); await sb.auth.signOut(); return; }
+    // Permissão neste módulo (tabela acessos, decidida no servidor)
+    const { data: nivel, error: nivelErr } = await sb.rpc('eip_nivel', { p_modulo: 'epc' });
+    if (nivelErr) { showAlert('login-alert', 'Erro ao verificar permissões: ' + nivelErr.message, 'error'); await sb.auth.signOut(); return; }
+    if (!nivel || nivel === 'sem_acesso') { showAlert('login-alert', 'Não tem acesso à Gestão de EPC. Peça acesso ao administrador.', 'warn'); await sb.auth.signOut(); return; }
+    NIVEL = nivel;
     currentProfile = data;
     document.getElementById('login-screen').style.display = 'none';
     document.getElementById('app-screen').style.display = 'flex';
     const nomeCompleto = data.nome || data.email;
     document.getElementById('topbar-user-name').textContent = window.innerWidth < 768 ? nomeCompleto.split(' ')[0] : nomeCompleto;
-    const role = data.role;
-    const isAdmin = role === 'admin';
-    const roleLabels = {"admin": "Administrador", "tqs": "Técnico QSA", "apontador": "Apontador", "mecanico": "Mecânico", "gestor_oficina": "Gestor de Oficina", "viewer": "Visualizador"};
     const roleEl = document.getElementById('topbar-user-role');
-    if (roleEl) roleEl.textContent = roleLabels[role] || role;
+    if (roleEl) roleEl.textContent = 'EPC · ' + (NIVEL_LABEL[NIVEL] || NIVEL);
 
-    // SEM PERMISSÃO: Mecânico, Gestor Oficina e Apontador
-    if (role === 'mecanico' || role === 'gestor_oficina') {
-      document.getElementById('login-screen').style.display = 'none';
-      document.getElementById('app-screen').style.display = 'flex';
-      document.getElementById('topbar-user-name').textContent = data.nome || data.email;
-      document.querySelector('.main').innerHTML = '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:60vh;text-align:center;gap:16px;"><div style="font-size:64px;">🚫</div><div style="font-family:Barlow Condensed,sans-serif;font-size:28px;font-weight:700;color:#1b2a4a;">Sem Permissão</div><div style="font-size:15px;color:#9099ab;max-width:400px;">Não tem permissão para aceder ao Portal de Gestão de EPCs.<br>Contacte o administrador do sistema.</div><a href="index.html" style="margin-top:8px;background:#1b2a4a;color:white;padding:10px 24px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px;">← Voltar ao Portal</a></div>';
-      return;
-    }
-
-    // VIEWER: vê tudo, exporta PDF, sem alterações
-    if (role === 'viewer') {
-      document.querySelectorAll('.admin-only').forEach(el => el.style.display = 'none');
-      document.querySelectorAll('.btn-danger').forEach(el => el.style.display = 'none');
-      document.querySelectorAll('.viewer-hidden').forEach(el => el.style.display = 'none');
-    }
-
-    // TQS e APONTADOR: tudo menos acrescentar novo stock e apagar inspecções
-    if (role === 'tqs' || role === 'apontador') {
-      document.querySelectorAll('.admin-only').forEach(el => el.style.display = 'inline-flex');
-      if (document.getElementById('btn-novo-epc')) document.getElementById('btn-novo-epc').style.display = 'none';
-      // Não podem apagar registos de inspecção
-      document.querySelectorAll('.btn-delete-insp').forEach(el => el.style.display = 'none');
-    }
-
-    // ADMIN: tudo
-    if (isAdmin) {
-      document.querySelectorAll('.admin-only').forEach(el => el.style.display = 'inline-flex');
-    }
+    // Consulta: ver e exportar PDF
+    // Operador: + registar inspecções/manutenções, novo local, nova instalação
+    // Gestor: + novo EPC e editar EPCs, locais e instalações
+    // Admin: + apagar
+    document.querySelectorAll('.admin-only').forEach(el => el.style.display = pode('operador') ? 'inline-flex' : 'none');
+    const bNovoEpc = document.getElementById('btn-novo-epc'); if (bNovoEpc) bNovoEpc.style.display = pode('gestor') ? 'inline-flex' : 'none';
+    document.querySelectorAll('.viewer-hidden').forEach(el => el.style.display = pode('operador') ? '' : 'none');
+    if (!pode('operador')) document.querySelectorAll('.btn-danger').forEach(el => el.style.display = 'none');
+    document.querySelectorAll('.btn-delete-insp').forEach(el => el.style.display = pode('admin') ? '' : 'none');
 
     await loadAll();
   } catch(e) { showAlert('login-alert', 'Erro: ' + e.message, 'error'); }
@@ -776,11 +767,14 @@ async function loadAll() {
     new Date(i.data_proxima_manutencao) < hoje
   );
   if (expiradas.length > 0) {
-    await Promise.all(expiradas.map(i =>
-      sb.from('instalacoes').update({ estado: 'danificado' }).eq('id', i.id)
-    ));
+    const { error: expErr } = await sb.rpc('epc_atualizar_expiradas');
+    if (expErr && funcaoEmFalta(expErr)) {
+      await Promise.all(expiradas.map(i =>
+        sb.from('instalacoes').update({ estado: 'danificado' }).eq('id', i.id)
+      ));
+    }
     // Update local state
-    expiradas.forEach(i => { i.estado = 'danificado'; });
+    if (!expErr || funcaoEmFalta(expErr)) expiradas.forEach(i => { i.estado = 'danificado'; });
   }
 
   renderDashboard();
@@ -855,7 +849,7 @@ function renderDashboard() {
           <strong>${esc(i.epcs?.nome || '—')} [${esc(i.codigo || '—')}]</strong>
           <span>${esc((i.locais?.nome || '—') + (i.locais?.tipo ? ' (' + {'equipa':'equipa','estaleiro':'estaleiro','departamento':'departamento','armazem':'armazém','sede':'sede'}[i.locais.tipo] + ')' : ''))} · ${atrasado ? 'Em atraso' : 'Vence em ' + Math.ceil((d-hoje)/86400000) + ' dias'}</span>
         </div>
-        ${currentProfile?.role !== 'viewer' ? '<button class="btn btn-outline btn-sm" onclick="openNovaInspecaoModal(' + jsArg(i.id) + ',\'inspecao\')">Registar</button>' : ''}
+        ${pode('operador') ? '<button class="btn btn-outline btn-sm" onclick="openNovaInspecaoModal(' + jsArg(i.id) + ',\'inspecao\')">Registar</button>' : ''}
       </div>`;
     }).join('');
   }
@@ -888,7 +882,7 @@ function renderDashboard() {
           <strong>${esc(i.epcs?.nome || '—')} [${esc(i.codigo || '—')}]</strong>
           <span>${esc((i.locais?.nome || '—') + (i.locais?.tipo ? ' (' + {'equipa':'equipa','estaleiro':'estaleiro','departamento':'departamento','armazem':'armazém','sede':'sede'}[i.locais.tipo] + ')' : ''))} · ${prazoLabel}</span>
         </div>
-        ${currentProfile?.role !== 'viewer' ? '<button class="btn btn-outline btn-sm" onclick="openNovaInspecaoModal(' + jsArg(i.id) + ',\'manutencao\')">Registar</button>' : ''}
+        ${pode('operador') ? '<button class="btn btn-outline btn-sm" onclick="openNovaInspecaoModal(' + jsArg(i.id) + ',\'manutencao\')">Registar</button>' : ''}
       </div>`;
     }).join('');
   }
@@ -896,7 +890,7 @@ function renderDashboard() {
 
 // ═══ STOCK DE EPC ═══
 function renderStock() {
-  const isAdmin = currentProfile?.role === 'admin';
+  const isAdmin = pode('gestor');
   const body = document.getElementById('epc-body');
   if (!allEpcs.length) { body.innerHTML = '<tr><td colspan="7" class="empty-state"><div class="empty-icon">🧯</div>Sem EPCs registados</td></tr>'; return; }
   body.innerHTML = allEpcs.map(e => {
@@ -950,6 +944,7 @@ function openNovoEpcModal() {
 function openEditEpcModal(id) {
   const e = allEpcs.find(x => x.id === id);
   if (!e) return;
+  const bDel = document.getElementById('btn-delete-epc'); if (bDel) bDel.style.display = pode('admin') ? '' : 'none';
   document.getElementById('edit-epc-id').value = e.id;
   document.getElementById('edit-epc-nome').value = e.nome;
 
@@ -992,7 +987,7 @@ async function deleteEpc() {
 
 // ═══ LOCAIS ═══
 function renderLocais() {
-  const isAdmin = currentProfile?.role === 'admin';
+  const isAdmin = pode('gestor');
   const body = document.getElementById('locais-body');
   if (!allLocais.length) { body.innerHTML = '<tr><td colspan="5" class="empty-state"><div class="empty-icon">📍</div>Sem locais registados</td></tr>'; return; }
   body.innerHTML = allLocais.map(l => {
@@ -1003,7 +998,7 @@ function renderLocais() {
       <td>${esc(tipos[l.tipo] || l.tipo)}</td>
       <td>${esc(l.responsavel || '—')}</td>
       <td><strong>${nInst}</strong></td>
-      <td style='display:flex;gap:6px;'>${isAdmin ? `<button class="btn btn-outline btn-sm" onclick="editLocal(${jsArg(l.id)})">✏️ Editar</button><button class="btn btn-danger btn-sm" onclick="deleteLocal(${jsArg(l.id)},${jsArg(l.nome)})">🗑️</button>` : ''}</td>
+      <td style='display:flex;gap:6px;'>${isAdmin ? `<button class="btn btn-outline btn-sm" onclick="editLocal(${jsArg(l.id)})">✏️ Editar</button>${pode('admin') ? `<button class="btn btn-danger btn-sm" onclick="deleteLocal(${jsArg(l.id)},${jsArg(l.nome)})">🗑️</button>` : ''}` : ''}</td>
     </tr>`;
   }).join('');
 }
@@ -1056,7 +1051,7 @@ function filterInstalacoesByLocal() {
 }
 
 function renderInstalacoes() {
-  const isAdmin = currentProfile?.role === 'admin';
+  const isAdmin = pode('gestor');
   const body = document.getElementById('instalacoes-body');
 
   // Populate local filter
@@ -1094,8 +1089,8 @@ function renderInstalacoes() {
       <td><span class="badge ${estadoBadge[i.estado] || 'badge-gray'}">${esc(i.estado)}</span></td>
       <td style="font-size:12px;color:var(--gray-400);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(i.observacoes||'')}">${esc(i.observacoes || '—')}</td>
       <td style="display:flex;gap:4px;">
-        ${isAdmin ? `<button class="btn btn-outline btn-sm" onclick="editInstalacao(${jsArg(i.id)})">✏️</button><button class="btn btn-danger btn-sm" onclick="deleteInstalacao(${jsArg(i.id)})">🗑️</button>` : ''}
-        ${currentProfile?.role !== 'viewer' ? `<button class="btn btn-primary btn-sm" onclick="openNovaInspecaoModal(${jsArg(i.id)},'inspecao')">🔍</button>` : ''}
+        ${isAdmin ? `<button class="btn btn-outline btn-sm" onclick="editInstalacao(${jsArg(i.id)})">✏️</button>${pode('admin') ? `<button class="btn btn-danger btn-sm" onclick="deleteInstalacao(${jsArg(i.id)})">🗑️</button>` : ''}` : ''}
+        ${pode('operador') ? `<button class="btn btn-primary btn-sm" onclick="openNovaInspecaoModal(${jsArg(i.id)},'inspecao')">🔍</button>` : ''}
       </td>
     </tr>`;
   }).join('');
@@ -1170,7 +1165,7 @@ function renderInspecoes() {
   if (!dados.length) { body.innerHTML = '<tr><td colspan="8" class="empty-state"><div class="empty-icon">🔍</div>Sem registos</td></tr>'; return; }
   const tipoLabel = { inspecao: '🔍 Inspecção', manutencao: '🔧 Manutenção', regresso: '✅ Regresso' };
   const resLabel = { ok: '<span class="badge badge-green">OK</span>', danificado: '<span class="badge badge-yellow">Danificado</span>', desaparecido: '<span class="badge badge-red">Desaparecido</span>', enviado: '<span class="badge badge-orange">Enviado</span>', aprovado: '<span class="badge badge-green">Aprovado</span>', reprovado: '<span class="badge badge-red">Reprovado</span>' };
-  const podeApagarInsp = currentProfile?.role === 'admin';
+  const podeApagarInsp = pode('admin');
   body.innerHTML = dados.map(i => `
     <tr>
       <td>${esc(i.data)}</td>
@@ -1220,45 +1215,56 @@ async function saveInspecao() {
   let resultado = tipo === 'inspecao' ? document.getElementById('insp-resultado').value :
                   tipo === 'regresso' ? document.getElementById('insp-aprovado').value : 'enviado';
 
-  const { error } = await sb.from('inspecoes').insert({
-    instalacao_id: instId, tipo, data, resultado,
-    observacoes: document.getElementById('insp-obs').value.trim() || null,
-    proxima_data: document.getElementById('insp-proxima').value || null,
-    criado_por: currentUser.id
-  });
-  if (error) return showAlert('nova-insp-alert', error.message, 'error');
-
-  // Update instalacao state and next dates
   const proxima = document.getElementById('insp-proxima').value || null;
-  const instalacao = allInstalacoes.find(i => i.id === instId);
+  const observacoes = document.getElementById('insp-obs').value.trim() || null;
+  // Regista no servidor: cria o registo e actualiza a instalação e o stock (o Operador não edita directamente)
+  const { error: rpcErr } = await sb.rpc('registar_inspecao_epc', {
+    p_instalacao_id: instId, p_tipo: tipo, p_data: data, p_resultado: resultado,
+    p_observacoes: observacoes, p_proxima: proxima
+  });
+  if (rpcErr && !funcaoEmFalta(rpcErr)) return showAlert('nova-insp-alert', rpcErr.message, 'error');
+  if (rpcErr) {
+    // Função ainda não existe no servidor: método antigo
+    const { error } = await sb.from('inspecoes').insert({
+      instalacao_id: instId, tipo, data, resultado,
+      observacoes: document.getElementById('insp-obs').value.trim() || null,
+      proxima_data: document.getElementById('insp-proxima').value || null,
+      criado_por: currentUser.id
+    });
+    if (error) return showAlert('nova-insp-alert', error.message, 'error');
 
-  if (tipo === 'inspecao') {
-    if (resultado === 'desaparecido') {
-      // Mark as inactive and decrement stock
-      await sb.from('instalacoes').update({ estado: 'inactivo', data_proxima_inspecao: proxima }).eq('id', instId);
-      if (instalacao?.epc_id) {
+    // Update instalacao state and next dates
+    const proxima = document.getElementById('insp-proxima').value || null;
+    const instalacao = allInstalacoes.find(i => i.id === instId);
+
+    if (tipo === 'inspecao') {
+      if (resultado === 'desaparecido') {
+        // Mark as inactive and decrement stock
+        await sb.from('instalacoes').update({ estado: 'inactivo', data_proxima_inspecao: proxima }).eq('id', instId);
+        if (instalacao?.epc_id) {
+          const epc = allEpcs.find(e => e.id === instalacao.epc_id);
+          if (epc) await sb.from('epcs').update({ stock_atual: Math.max(0, epc.stock_atual - (instalacao.quantidade || 1)) }).eq('id', epc.id);
+        }
+      } else if (resultado === 'danificado') {
+        const { error: errDan } = await sb.from('instalacoes').update({ estado: 'danificado', data_proxima_inspecao: proxima }).eq('id', instId);
+        if (errDan) console.error('Erro ao actualizar estado danificado:', errDan.message);
+      } else {
+        // OK - just update next inspection date
+        await sb.from('instalacoes').update({ estado: 'activo', data_proxima_inspecao: proxima }).eq('id', instId);
+      }
+    } else if (tipo === 'manutencao') {
+      await sb.from('instalacoes').update({ estado: 'manutencao', data_proxima_manutencao: proxima }).eq('id', instId);
+    } else if (tipo === 'regresso') {
+      const aprovado = document.getElementById('insp-aprovado').value === 'aprovado';
+      await sb.from('instalacoes').update({
+        estado: aprovado ? 'activo' : 'inactivo',
+        data_proxima_manutencao: proxima
+      }).eq('id', instId);
+      // If reprovado - decrement stock
+      if (!aprovado && instalacao?.epc_id) {
         const epc = allEpcs.find(e => e.id === instalacao.epc_id);
         if (epc) await sb.from('epcs').update({ stock_atual: Math.max(0, epc.stock_atual - (instalacao.quantidade || 1)) }).eq('id', epc.id);
       }
-    } else if (resultado === 'danificado') {
-      const { error: errDan } = await sb.from('instalacoes').update({ estado: 'danificado', data_proxima_inspecao: proxima }).eq('id', instId);
-      if (errDan) console.error('Erro ao actualizar estado danificado:', errDan.message);
-    } else {
-      // OK - just update next inspection date
-      await sb.from('instalacoes').update({ estado: 'activo', data_proxima_inspecao: proxima }).eq('id', instId);
-    }
-  } else if (tipo === 'manutencao') {
-    await sb.from('instalacoes').update({ estado: 'manutencao', data_proxima_manutencao: proxima }).eq('id', instId);
-  } else if (tipo === 'regresso') {
-    const aprovado = document.getElementById('insp-aprovado').value === 'aprovado';
-    await sb.from('instalacoes').update({
-      estado: aprovado ? 'activo' : 'inactivo',
-      data_proxima_manutencao: proxima
-    }).eq('id', instId);
-    // If reprovado - decrement stock
-    if (!aprovado && instalacao?.epc_id) {
-      const epc = allEpcs.find(e => e.id === instalacao.epc_id);
-      if (epc) await sb.from('epcs').update({ stock_atual: Math.max(0, epc.stock_atual - (instalacao.quantidade || 1)) }).eq('id', epc.id);
     }
   }
 

@@ -849,6 +849,8 @@ async function doLogout() {
 let NIVEL = 'sem_acesso';
 const NIVEIS_ORDEM = ['sem_acesso', 'consulta', 'operador', 'gestor', 'admin'];
 const NIVEL_LABEL = { sem_acesso: 'Sem acesso', consulta: 'Consulta', operador: 'Operador', gestor: 'Gestor', admin: 'Admin' };
+// A função ainda não foi criada no servidor (erro PGRST202 do Supabase)
+function funcaoEmFalta(err) { return !!err && (err.code === 'PGRST202' || /Could not find the function/i.test(err.message || '')); }
 function pode(minimo) { return NIVEIS_ORDEM.indexOf(NIVEL) >= NIVEIS_ORDEM.indexOf(minimo); }
 
 async function loadProfile() {
@@ -2494,7 +2496,7 @@ async function imprimirGuia(entregaId, viaAtual) {
 
 async function marcarVia(entregaId, viaNum) {
   const { error } = await sb.rpc('epi_marcar_via', { p_entrega_id: entregaId, p_via: viaNum });
-  if (error && /epi_marcar_via|function/i.test(error.message)) await sb.from('saidas').update({ via_impressao: viaNum }).eq('entrega_id', entregaId);
+  if (error && funcaoEmFalta(error)) await sb.from('saidas').update({ via_impressao: viaNum }).eq('entrega_id', entregaId);
 }
 
 
