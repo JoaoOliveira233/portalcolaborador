@@ -130,7 +130,7 @@
     <div class="sidebar">
       <div class="nav-section">Alcoolemia</div>
       <div class="nav-item active" onclick="navigate('dashboard')"><span class="nav-icon">📊</span> Dashboard</div>
-      <div class="nav-item" onclick="navigate('registar')"><span class="nav-icon">📝</span> Registar Teste</div>
+      <div class="nav-item tqs-only" onclick="navigate('registar')"><span class="nav-icon">📝</span> Registar Teste</div>
       <div class="nav-item" onclick="navigate('historico')"><span class="nav-icon">📋</span> Histórico Geral</div>
 
       <div class="nav-item" onclick="navigate('por-centro-custo')"><span class="nav-icon">🏗️</span> Por Centro de Custo</div>
@@ -457,21 +457,39 @@ async function doLogin() {
   await loadProfile();
 }
 
+// Níveis por módulo: sem_acesso < consulta < operador < gestor < admin
+let NIVEL = 'sem_acesso';
+const NIVEIS_ORDEM = ['sem_acesso', 'consulta', 'operador', 'gestor', 'admin'];
+const NIVEL_LABEL = { sem_acesso: 'Sem acesso', consulta: 'Consulta', operador: 'Operador', gestor: 'Gestor', admin: 'Admin' };
+// A função ainda não foi criada no servidor (erro PGRST202 do Supabase)
+function funcaoEmFalta(err) { return !!err && (err.code === 'PGRST202' || /Could not find the function/i.test(err.message || '')); }
+function pode(minimo) { return NIVEIS_ORDEM.indexOf(NIVEL) >= NIVEIS_ORDEM.indexOf(minimo); }
+
 async function loadProfile() {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) { showLogin(); return; }
   const { data: p } = await sb.from('profiles').select('*').eq('id', user.id).single();
   if (!p || !p.ativo) { await sb.auth.signOut(); showLogin(); return; }
+  // Permissão neste módulo (tabela acessos, decidida no servidor)
+  const { data: nivel, error: nivelErr } = await sb.rpc('eip_nivel', { p_modulo: 'alcoolemia' });
+  if (nivelErr || !nivel || nivel === 'sem_acesso') {
+    await sb.auth.signOut(); showLogin();
+    const err = document.getElementById('login-error');
+    err.textContent = nivelErr ? 'Erro ao verificar permissões: ' + nivelErr.message : 'Não tem acesso ao Controlo de Alcoolemia. Peça acesso ao administrador.';
+    err.style.display = 'block';
+    return;
+  }
+  NIVEL = nivel;
   currentProfile = p;
   document.getElementById('topbar-user').textContent = p.nome || p.email;
-  document.getElementById('topbar-role').textContent = p.role;
+  document.getElementById('topbar-role').textContent = 'Alcoolemia · ' + (NIVEL_LABEL[NIVEL] || NIVEL);
   document.getElementById('reg-testador').value = p.nome || p.email;
   document.getElementById('login-screen').style.display = 'none';
   document.getElementById('app-screen').style.display = 'flex';
-  const isAdmin = p.role === 'admin';
-  const isTQS = p.role === 'tqs' || p.role === 'admin';
-  document.querySelectorAll('.tqs-only').forEach(el => el.style.display = isTQS ? '' : 'none');
-  document.querySelectorAll('.admin-only').forEach(el => el.style.display = isAdmin ? '' : 'none');
+  // Consulta: ver e exportar | Operador: + registar testes e reimprimir guias
+  // Gestor: + centros de custo | Admin: + apagar
+  document.querySelectorAll('.tqs-only').forEach(el => el.style.display = pode('operador') ? '' : 'none');
+  document.querySelectorAll('.admin-only').forEach(el => el.style.display = pode('gestor') ? '' : 'none');
   await loadAll();
 }
 
@@ -638,7 +656,21 @@ async function guardarTeste() {
     testador_id: currentProfile?.id,
     data: new Date(data).toISOString()
   };
-  const { data: saved, error } = await sb.from('alcoolemia').insert(payload).select('*, colaboradores(nome,numero_mecanografico), centros_custo(nome,codigo), profiles(nome)').single();
+  if (!pode('operador')) return showAlert('reg-alert', 'Sem permissão para registar testes.', 'error');
+  // Regista no servidor: o resultado e o testador são decididos lá (não podem ser falsificados no browser)
+  const SEL = '*, colaboradores(nome,numero_mecanografico), centros_custo(nome,codigo), profiles(nome)';
+  let saved, error;
+  const { data: novoId, error: rpcErr } = await sb.rpc('registar_teste_alcoolemia', {
+    p_colaborador_id: colabId, p_centro_custo_id: centroId, p_teste1: t1, p_teste2: t2,
+    p_medida: medida, p_data: payload.data
+  });
+  if (rpcErr && !funcaoEmFalta(rpcErr)) return showAlert('reg-alert', rpcErr.message, 'error');
+  if (rpcErr) {
+    // Função ainda não existe no servidor: método antigo
+    ({ data: saved, error } = await sb.from('alcoolemia').insert(payload).select(SEL).single());
+  } else {
+    ({ data: saved, error } = await sb.from('alcoolemia').select(SEL).eq('id', novoId).single());
+  }
   if (error) return showAlert('reg-alert', error.message, 'error');
   _lastRegisto = saved;
   allRegistos.unshift(saved);
@@ -736,7 +768,7 @@ function renderHistorico() {
   let lista = filtro ? allRegistos.filter(r => r.resultado === filtro) : allRegistos;
   if (de) lista = lista.filter(r => r.data && r.data.slice(0,10) >= de);
   if (ate) lista = lista.filter(r => r.data && r.data.slice(0,10) <= ate);
-  const isAdmin = currentProfile?.role === 'admin';
+  const isAdmin = pode('admin');
   if (!lista.length) { body.innerHTML = '<tr><td colspan="9" class="empty-state"><div class="empty-icon">🧪</div>Sem registos</td></tr>'; return; }
   body.innerHTML = lista.map(r => `<tr>
     <td>${esc(r.data ? new Date(r.data).toLocaleString('pt-PT') : '-')}</td>
@@ -747,13 +779,13 @@ function renderHistorico() {
     <td>${esc(r.valor_teste2?.toFixed(3))}</td>
     <td><span class="badge ${resBadge[r.resultado] || 'badge-gray'}">${esc(resLabel[r.resultado] || r.resultado)}</span></td>
     <td style="font-size:12px;">${esc(r.profiles?.nome || '-')}</td>
-    <td><button class="btn btn-outline btn-sm" onclick="reimprirGuia(${jsArg(r.id)})">🖨️ ${(r.numero_via || 1) + 1}ª via</button></td>
-    <td>${currentProfile?.role === 'admin' ? `<button class="btn btn-danger btn-sm" onclick="deleteRegisto(${jsArg(r.id)})">🗑️</button>` : '<span></span>'}</td>
+    <td>${pode('operador') ? `<button class="btn btn-outline btn-sm" onclick="reimprirGuia(${jsArg(r.id)})">🖨️ ${(r.numero_via || 1) + 1}ª via</button>` : ''}</td>
+    <td>${pode('admin') ? `<button class="btn btn-danger btn-sm" onclick="deleteRegisto(${jsArg(r.id)})">🗑️</button>` : '<span></span>'}</td>
   </tr>`).join('');
 }
 
 async function deleteRegisto(id) {
-  if (currentProfile?.role !== 'admin') return;
+  if (!pode('admin')) return;
   if (!confirm('Apagar este registo?')) return;
   await sb.from('alcoolemia').delete().eq('id', id);
   allRegistos = allRegistos.filter(r => r.id !== id);
@@ -793,7 +825,7 @@ function renderPorCentro() {
 }
 
 function renderCentros() {
-  const isAdmin = currentProfile?.role === 'admin';
+  const isAdmin = pode('gestor');
   const body = document.getElementById('centros-body');
   if (!allCentros.length) { body.innerHTML = '<tr><td colspan="4" class="empty-state"><div class="empty-icon">🏗️</div>Sem centros de custo</td></tr>'; return; }
   body.innerHTML = allCentros.map(c => `<tr>
@@ -856,7 +888,7 @@ function openEditCentroModal(id) {
   document.getElementById('c-logo-file').value = '';
   setLogoPreview(c.logo_cliente || '');
   document.getElementById('centro-alert').innerHTML = '';
-  document.getElementById('btn-del-centro').style.display = '';
+  document.getElementById('btn-del-centro').style.display = pode('admin') ? '' : 'none';
   document.getElementById('modal-centro-title').textContent = 'Editar Centro de Custo';
   openModal('modal-centro');
 }
@@ -974,8 +1006,11 @@ async function reimprirGuia(registoId) {
   if (error || !r) return alert('Erro ao carregar registo.');
 
   // Increment numero_via
-  const novaVia = (r.numero_via || 1) + 1;
-  await sb.from('alcoolemia').update({ numero_via: novaVia }).eq('id', registoId);
+  let novaVia = (r.numero_via || 1) + 1;
+  const { data: viaSrv, error: viaErr } = await sb.rpc('alcoolemia_nova_via', { p_id: registoId });
+  if (viaErr && funcaoEmFalta(viaErr)) await sb.from('alcoolemia').update({ numero_via: novaVia }).eq('id', registoId);
+  else if (viaErr) return alert('Erro: ' + viaErr.message);
+  else if (viaSrv) novaVia = viaSrv;
 
   // Generate PDF (same as imprimirGuia but with via number)
   const { jsPDF } = window.jspdf;
