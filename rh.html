@@ -211,6 +211,11 @@ async function sbFetchAll(build) {
   return { data: all, error };
 }
 
+// Segurança: mostrar texto da base de dados como texto, nunca como código HTML
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+// Segurança: valor seguro para usar como argumento dentro de onclick="..."
+function jsArg(s) { return esc(JSON.stringify(String(s ?? ''))); }
+
 const SUPABASE_URL = 'https://qumkxsztptvpgqywenmd.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF1bWt4c3p0cHR2cGdxeXdlbm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ1OTAwMzIsImV4cCI6MjA5MDE2NjAzMn0.gxewTnfX-DxXWPIsb8rTbKvDng-jRI21bo8LOCbNzrI';
 const { createClient } = supabase;
@@ -290,11 +295,11 @@ function renderColabs() {
   if (!allColabs.length) { body.innerHTML = '<tr><td colspan="5" class="empty-state"><div class="empty-icon">👷</div>Sem colaboradores</td></tr>'; return; }
   body.innerHTML = allColabs.map(c => `
     <tr>
-      <td><strong>${c.nome}</strong></td>
-      <td>${c.numero_mecanografico}</td>
-      <td>${c.funcao || '—'}</td>
+      <td><strong>${esc(c.nome)}</strong></td>
+      <td>${esc(c.numero_mecanografico)}</td>
+      <td>${esc(c.funcao || '—')}</td>
       <td><span class="badge ${c.ativo ? 'badge-green' : 'badge-gray'}">${c.ativo ? 'Ativo' : 'Inativo'}</span></td>
-      <td>${isAdmin ? `<button class="btn btn-outline btn-sm" onclick="editColab('${c.id}')">✏️ Editar</button>` : ''}</td>
+      <td>${isAdmin ? `<button class="btn btn-outline btn-sm" onclick="editColab(${jsArg(c.id)})">✏️ Editar</button>` : ''}</td>
     </tr>
   `).join('');
 }
@@ -355,7 +360,7 @@ function openModal(id) { document.getElementById(id).classList.add('open'); }
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 function showAlert(containerId, msg, type) {
   const types = { error: 'alert-error', success: 'alert-success', warn: 'alert-warn' };
-  document.getElementById(containerId).innerHTML = `<div class="alert ${types[type]||'alert-error'}">${msg}</div>`;
+  document.getElementById(containerId).innerHTML = `<div class="alert ${types[type]||'alert-error'}">${esc(msg)}</div>`;
 }
 function filterTable(tbodyId, q) {
   document.querySelectorAll(`#${tbodyId} tr`).forEach(r => {
