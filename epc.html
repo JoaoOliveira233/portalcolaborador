@@ -644,6 +644,11 @@ async function sbFetchAll(build) {
   return { data: all, error };
 }
 
+// Segurança: mostrar texto da base de dados como texto, nunca como código HTML
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+// Segurança: valor seguro para usar como argumento dentro de onclick="..."
+function jsArg(s) { return esc(JSON.stringify(String(s ?? ''))); }
+
 const SUPABASE_URL = 'https://qumkxsztptvpgqywenmd.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF1bWt4c3p0cHR2cGdxeXdlbm1kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ1OTAwMzIsImV4cCI6MjA5MDE2NjAzMn0.gxewTnfX-DxXWPIsb8rTbKvDng-jRI21bo8LOCbNzrI';
 const { createClient } = supabase;
@@ -844,13 +849,13 @@ function renderDashboard() {
       const d = new Date(i.data_proxima_inspecao); d.setHours(0,0,0,0);
       const atrasado = d < hoje;
       return `<div class="alert-card ${atrasado ? 'danger' : 'warn'}" style="display:flex;align-items:center;gap:10px;">
-        <input type="checkbox" class="insp-check" data-id="${i.id}" data-nome="${i.epcs?.nome||'—'}" data-codigo="${i.codigo||'—'}" data-local="${(i.locais?.nome||'—') + (i.locais?.tipo ? ' (' + {'equipa':'equipa','estaleiro':'estaleiro','departamento':'departamento','armazem':'armazém','sede':'sede'}[i.locais.tipo] + ')' : '')}" data-data="${i.data_proxima_inspecao||'—'}" data-obs="${i.observacoes||''}" style="width:16px;height:16px;cursor:pointer;">
+        <input type="checkbox" class="insp-check" data-id="${esc(i.id)}" data-nome="${esc(i.epcs?.nome||'—')}" data-codigo="${esc(i.codigo||'—')}" data-local="${esc((i.locais?.nome||'—') + (i.locais?.tipo ? ' (' + {'equipa':'equipa','estaleiro':'estaleiro','departamento':'departamento','armazem':'armazém','sede':'sede'}[i.locais.tipo] + ')' : ''))}" data-data="${esc(i.data_proxima_inspecao||'—')}" data-obs="${esc(i.observacoes||'')}" style="width:16px;height:16px;cursor:pointer;">
         <div class="alert-card-icon">${atrasado ? '🔴' : '🟡'}</div>
         <div class="alert-card-text" style="flex:1;">
-          <strong>${i.epcs?.nome || '—'} [${i.codigo || '—'}]</strong>
-          <span>${(i.locais?.nome || '—') + (i.locais?.tipo ? ' (' + {'equipa':'equipa','estaleiro':'estaleiro','departamento':'departamento','armazem':'armazém','sede':'sede'}[i.locais.tipo] + ')' : '')} · ${atrasado ? 'Em atraso' : 'Vence em ' + Math.ceil((d-hoje)/86400000) + ' dias'}</span>
+          <strong>${esc(i.epcs?.nome || '—')} [${esc(i.codigo || '—')}]</strong>
+          <span>${esc((i.locais?.nome || '—') + (i.locais?.tipo ? ' (' + {'equipa':'equipa','estaleiro':'estaleiro','departamento':'departamento','armazem':'armazém','sede':'sede'}[i.locais.tipo] + ')' : ''))} · ${atrasado ? 'Em atraso' : 'Vence em ' + Math.ceil((d-hoje)/86400000) + ' dias'}</span>
         </div>
-        ${currentProfile?.role !== 'viewer' ? '<button class="btn btn-outline btn-sm" onclick="openNovaInspecaoModal(\'' + i.id + '\',\'inspecao\')">Registar</button>' : ''}
+        ${currentProfile?.role !== 'viewer' ? '<button class="btn btn-outline btn-sm" onclick="openNovaInspecaoModal(' + jsArg(i.id) + ',\'inspecao\')">Registar</button>' : ''}
       </div>`;
     }).join('');
   }
@@ -877,13 +882,13 @@ function renderDashboard() {
         ? '<strong style="color:var(--danger)">Expirou há ' + Math.abs(diff) + ' dias</strong>'
         : '<strong style="color:var(--warning)">Expira em ' + diff + ' dias</strong>';
       return `<div class="alert-card ${cardClass}" style="display:flex;align-items:center;gap:10px;">
-        <input type="checkbox" class="manut-check" data-id="${i.id}" data-nome="${i.epcs?.nome||'—'}" data-codigo="${i.codigo||'—'}" data-local="${(i.locais?.nome||'—') + (i.locais?.tipo ? ' (' + {'equipa':'equipa','estaleiro':'estaleiro','departamento':'departamento','armazem':'armazém','sede':'sede'}[i.locais.tipo] + ')' : '')}" data-data="${i.data_proxima_manutencao||'—'}" data-obs="${i.observacoes||''}" style="width:16px;height:16px;cursor:pointer;">
+        <input type="checkbox" class="manut-check" data-id="${esc(i.id)}" data-nome="${esc(i.epcs?.nome||'—')}" data-codigo="${esc(i.codigo||'—')}" data-local="${esc((i.locais?.nome||'—') + (i.locais?.tipo ? ' (' + {'equipa':'equipa','estaleiro':'estaleiro','departamento':'departamento','armazem':'armazém','sede':'sede'}[i.locais.tipo] + ')' : ''))}" data-data="${esc(i.data_proxima_manutencao||'—')}" data-obs="${esc(i.observacoes||'')}" style="width:16px;height:16px;cursor:pointer;">
         <div class="alert-card-icon">${icon}</div>
         <div class="alert-card-text" style="flex:1;">
-          <strong>${i.epcs?.nome || '—'} [${i.codigo || '—'}]</strong>
-          <span>${(i.locais?.nome || '—') + (i.locais?.tipo ? ' (' + {'equipa':'equipa','estaleiro':'estaleiro','departamento':'departamento','armazem':'armazém','sede':'sede'}[i.locais.tipo] + ')' : '')} · ${prazoLabel}</span>
+          <strong>${esc(i.epcs?.nome || '—')} [${esc(i.codigo || '—')}]</strong>
+          <span>${esc((i.locais?.nome || '—') + (i.locais?.tipo ? ' (' + {'equipa':'equipa','estaleiro':'estaleiro','departamento':'departamento','armazem':'armazém','sede':'sede'}[i.locais.tipo] + ')' : ''))} · ${prazoLabel}</span>
         </div>
-        ${currentProfile?.role !== 'viewer' ? '<button class="btn btn-outline btn-sm" onclick="openNovaInspecaoModal(\'' + i.id + '\',\'manutencao\')">Registar</button>' : ''}
+        ${currentProfile?.role !== 'viewer' ? '<button class="btn btn-outline btn-sm" onclick="openNovaInspecaoModal(' + jsArg(i.id) + ',\'manutencao\')">Registar</button>' : ''}
       </div>`;
     }).join('');
   }
@@ -900,15 +905,15 @@ function renderStock() {
     const stockTotal = allInstalacoes.filter(i => i.epc_id === e.id && i.estado !== 'inactivo').length;
     return `
     <tr>
-      <td><strong>${e.nome}</strong></td>
-      <td style="color:var(--gray-600);font-size:12px;">${e.descricao || '—'}</td>
+      <td><strong>${esc(e.nome)}</strong></td>
+      <td style="color:var(--gray-600);font-size:12px;">${esc(e.descricao || '—')}</td>
       <td><strong>${stockActivo}</strong></td>
       <td style="color:${stockDanificado > 0 ? 'var(--danger)' : 'inherit'};"><strong>${stockDanificado}</strong></td>
       <td><strong>${stockTotal}</strong></td>
-      <td>${e.requer_inspecao ? e.periodicidade_inspecao + ' dias' : '—'}</td>
-      <td>${e.requer_manutencao ? e.periodicidade_manutencao + ' dias' : '—'}</td>
-      <td>${e.fornecedor || '—'}</td>
-      <td>${isAdmin ? `<button class="btn btn-outline btn-sm" onclick="openEditEpcModal('${e.id}')">✏️ Editar</button>` : ''}</td>
+      <td>${esc(e.requer_inspecao ? e.periodicidade_inspecao + ' dias' : '—')}</td>
+      <td>${esc(e.requer_manutencao ? e.periodicidade_manutencao + ' dias' : '—')}</td>
+      <td>${esc(e.fornecedor || '—')}</td>
+      <td>${isAdmin ? `<button class="btn btn-outline btn-sm" onclick="openEditEpcModal(${jsArg(e.id)})">✏️ Editar</button>` : ''}</td>
     </tr>
   `}).join('');
 }
@@ -994,11 +999,11 @@ function renderLocais() {
     const nInst = allInstalacoes.filter(i => i.local_id === l.id && i.estado === 'activo').length;
     const tipos = { departamento: '🏢 Departamento', estaleiro: '🏗️ Estaleiro', equipa: '👷 Equipa', armazem: '🏭 Armazém', sede: '🏛️ Sede' };
     return `<tr>
-      <td><strong style='cursor:pointer;color:var(--navy);text-decoration:underline;' onclick='openLocalDetail("${l.id}")'>${l.nome}</strong></td>
-      <td>${tipos[l.tipo] || l.tipo}</td>
-      <td>${l.responsavel || '—'}</td>
+      <td><strong style='cursor:pointer;color:var(--navy);text-decoration:underline;' onclick="openLocalDetail(${jsArg(l.id)})">${esc(l.nome)}</strong></td>
+      <td>${esc(tipos[l.tipo] || l.tipo)}</td>
+      <td>${esc(l.responsavel || '—')}</td>
       <td><strong>${nInst}</strong></td>
-      <td style='display:flex;gap:6px;'>${isAdmin ? `<button class="btn btn-outline btn-sm" onclick="editLocal('${l.id}')">✏️ Editar</button><button class="btn btn-danger btn-sm" onclick="deleteLocal('${l.id}','${l.nome}')">🗑️</button>` : ''}</td>
+      <td style='display:flex;gap:6px;'>${isAdmin ? `<button class="btn btn-outline btn-sm" onclick="editLocal(${jsArg(l.id)})">✏️ Editar</button><button class="btn btn-danger btn-sm" onclick="deleteLocal(${jsArg(l.id)},${jsArg(l.nome)})">🗑️</button>` : ''}</td>
     </tr>`;
   }).join('');
 }
@@ -1058,7 +1063,7 @@ function renderInstalacoes() {
   const filterSel = document.getElementById('inst-filter-local');
   if (filterSel) {
     const currentVal = filterSel.value;
-    filterSel.innerHTML = '<option value="">Todos os locais</option>' + allLocais.map(l => '<option value="' + l.id + '" ' + (l.id===currentVal?'selected':'') + '>' + l.nome + '</option>').join('');
+    filterSel.innerHTML = '<option value="">Todos os locais</option>' + allLocais.map(l => '<option value="' + esc(l.id) + '" ' + (l.id===currentVal?'selected':'') + '>' + esc(l.nome) + '</option>').join('');
   }
 
   const filterLocalId = filterSel?.value || '';
@@ -1080,17 +1085,17 @@ function renderInstalacoes() {
     const inspStyle = diffInsp === null ? '' : diffInsp < 0 ? 'color:var(--danger);font-weight:700;' : diffInsp <= 30 ? 'color:var(--warning);font-weight:700;' : '';
     const manutStyle = diffManut === null ? '' : diffManut < 0 ? 'color:var(--danger);font-weight:700;' : diffManut <= 30 ? 'color:var(--warning);font-weight:700;' : '';
     return `<tr>
-      <td><strong>${i.epcs?.nome || '—'}</strong></td>
-      <td><span class="badge badge-blue">${i.codigo || '—'}</span></td>
-      <td>${(i.locais?.nome || '—') + (i.locais?.tipo ? ' (' + {'equipa':'equipa','estaleiro':'estaleiro','departamento':'departamento','armazem':'armazém','sede':'sede'}[i.locais.tipo] + ')' : '')}</td>
-      <td>${i.data_instalacao || '—'}</td>
-      <td style="${inspStyle}">${i.data_proxima_inspecao || '—'}</td>
-      <td style="${manutStyle}">${i.data_proxima_manutencao || '—'}</td>
-      <td><span class="badge ${estadoBadge[i.estado] || 'badge-gray'}">${i.estado}</span></td>
-      <td style="font-size:12px;color:var(--gray-400);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${i.observacoes||''}">${i.observacoes || '—'}</td>
+      <td><strong>${esc(i.epcs?.nome || '—')}</strong></td>
+      <td><span class="badge badge-blue">${esc(i.codigo || '—')}</span></td>
+      <td>${esc((i.locais?.nome || '—') + (i.locais?.tipo ? ' (' + {'equipa':'equipa','estaleiro':'estaleiro','departamento':'departamento','armazem':'armazém','sede':'sede'}[i.locais.tipo] + ')' : ''))}</td>
+      <td>${esc(i.data_instalacao || '—')}</td>
+      <td style="${inspStyle}">${esc(i.data_proxima_inspecao || '—')}</td>
+      <td style="${manutStyle}">${esc(i.data_proxima_manutencao || '—')}</td>
+      <td><span class="badge ${estadoBadge[i.estado] || 'badge-gray'}">${esc(i.estado)}</span></td>
+      <td style="font-size:12px;color:var(--gray-400);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(i.observacoes||'')}">${esc(i.observacoes || '—')}</td>
       <td style="display:flex;gap:4px;">
-        ${isAdmin ? `<button class="btn btn-outline btn-sm" onclick="editInstalacao('${i.id}')">✏️</button><button class="btn btn-danger btn-sm" onclick="deleteInstalacao('${i.id}')">🗑️</button>` : ''}
-        ${currentProfile?.role !== 'viewer' ? `<button class="btn btn-primary btn-sm" onclick="openNovaInspecaoModal('${i.id}','inspecao')">🔍</button>` : ''}
+        ${isAdmin ? `<button class="btn btn-outline btn-sm" onclick="editInstalacao(${jsArg(i.id)})">✏️</button><button class="btn btn-danger btn-sm" onclick="deleteInstalacao(${jsArg(i.id)})">🗑️</button>` : ''}
+        ${currentProfile?.role !== 'viewer' ? `<button class="btn btn-primary btn-sm" onclick="openNovaInspecaoModal(${jsArg(i.id)},'inspecao')">🔍</button>` : ''}
       </td>
     </tr>`;
   }).join('');
@@ -1099,8 +1104,8 @@ function renderInstalacoes() {
 function openNovaInstalacaoModal() {
   document.getElementById('edit-inst-id').value = '';
   document.querySelector('#modal-nova-instalacao .modal-title').textContent = '🔧 Nova Instalação';
-  document.getElementById('inst-epc').innerHTML = '<option value="">-- EPC --</option>' + allEpcs.map(e => '<option value="' + e.id + '">' + e.nome + '</option>').join('');
-  document.getElementById('inst-local').innerHTML = '<option value="">-- Local --</option>' + allLocais.map(l => '<option value="' + l.id + '">' + l.nome + ' (' + l.tipo + ')</option>').join('');
+  document.getElementById('inst-epc').innerHTML = '<option value="">-- EPC --</option>' + allEpcs.map(e => '<option value="' + esc(e.id) + '">' + esc(e.nome) + '</option>').join('');
+  document.getElementById('inst-local').innerHTML = '<option value="">-- Local --</option>' + allLocais.map(l => '<option value="' + esc(l.id) + '">' + esc(l.nome + ' (' + l.tipo + ')') + '</option>').join('');
   document.getElementById('inst-data').value = new Date().toISOString().slice(0,10);
   document.getElementById('inst-codigo').value = '';
   document.getElementById('inst-prox-insp').value = '';
@@ -1115,8 +1120,8 @@ function editInstalacao(id) {
   if (!i) return;
   document.getElementById('edit-inst-id').value = i.id;
   document.querySelector('#modal-nova-instalacao .modal-title').textContent = '✏️ Editar Instalação';
-  document.getElementById('inst-epc').innerHTML = '<option value="">-- EPC --</option>' + allEpcs.map(e => '<option value="' + e.id + '" ' + (e.id===i.epc_id?'selected':'') + '>' + e.nome + '</option>').join('');
-  document.getElementById('inst-local').innerHTML = '<option value="">-- Local --</option>' + allLocais.map(l => '<option value="' + l.id + '" ' + (l.id===i.local_id?'selected':'') + '>' + l.nome + ' (' + l.tipo + ')</option>').join('');
+  document.getElementById('inst-epc').innerHTML = '<option value="">-- EPC --</option>' + allEpcs.map(e => '<option value="' + esc(e.id) + '" ' + (e.id===i.epc_id?'selected':'') + '>' + esc(e.nome) + '</option>').join('');
+  document.getElementById('inst-local').innerHTML = '<option value="">-- Local --</option>' + allLocais.map(l => '<option value="' + esc(l.id) + '" ' + (l.id===i.local_id?'selected':'') + '>' + esc(l.nome + ' (' + l.tipo + ')') + '</option>').join('');
   document.getElementById('inst-codigo').value = i.codigo || '';
   document.getElementById('inst-data').value = i.data_instalacao || '';
   document.getElementById('inst-prox-insp').value = i.data_proxima_inspecao || '';
@@ -1168,15 +1173,15 @@ function renderInspecoes() {
   const podeApagarInsp = currentProfile?.role === 'admin';
   body.innerHTML = dados.map(i => `
     <tr>
-      <td>${i.data}</td>
-      <td><span style="font-size:12px;">${tipoLabel[i.tipo] || i.tipo}</span></td>
-      <td>${i.instalacoes?.epcs?.nome || '—'}</td>
-      <td><span class="badge badge-blue">${i.instalacoes?.codigo || '—'}</span></td>
-      <td>${(i.instalacoes?.locais?.nome || '—') + (i.instalacoes?.locais?.tipo ? ' (' + {'equipa':'equipa','estaleiro':'estaleiro','departamento':'departamento','armazem':'armazém','sede':'sede'}[i.instalacoes.locais.tipo] + ')' : '')}</td>
-      <td>${resLabel[i.resultado] || i.resultado}</td>
-      <td>${i.proxima_data || '—'}</td>
-      <td style="font-size:12px;color:var(--gray-400);max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${i.observacoes||''}">${i.observacoes || '—'}</td>
-      <td>${podeApagarInsp ? `<button class="btn btn-danger btn-sm" onclick="deleteInspecao('${i.id}')">🗑️</button>` : ''}</td>
+      <td>${esc(i.data)}</td>
+      <td><span style="font-size:12px;">${esc(tipoLabel[i.tipo] || i.tipo)}</span></td>
+      <td>${esc(i.instalacoes?.epcs?.nome || '—')}</td>
+      <td><span class="badge badge-blue">${esc(i.instalacoes?.codigo || '—')}</span></td>
+      <td>${esc((i.instalacoes?.locais?.nome || '—') + (i.instalacoes?.locais?.tipo ? ' (' + {'equipa':'equipa','estaleiro':'estaleiro','departamento':'departamento','armazem':'armazém','sede':'sede'}[i.instalacoes.locais.tipo] + ')' : ''))}</td>
+      <td>${esc(resLabel[i.resultado] || i.resultado)}</td>
+      <td>${esc(i.proxima_data || '—')}</td>
+      <td style="font-size:12px;color:var(--gray-400);max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(i.observacoes||'')}">${esc(i.observacoes || '—')}</td>
+      <td>${podeApagarInsp ? `<button class="btn btn-danger btn-sm" onclick="deleteInspecao(${jsArg(i.id)})">🗑️</button>` : ''}</td>
     </tr>
   `).join('');
 }
@@ -1192,7 +1197,7 @@ function openNovaInspecaoModal(instalacaoId, tipo) {
 
   // Fill instalacoes select
   const sel = document.getElementById('insp-instalacao');
-  sel.innerHTML = '<option value="">-- Selecionar --</option>' + allInstalacoes.filter(i => i.estado === 'activo' || i.estado === 'manutencao' || i.estado === 'danificado').map(i => '<option value="' + i.id + '" ' + (i.id===instalacaoId?'selected':'') + '>' + (i.epcs?.nome||'—') + ' [' + (i.codigo||'s/cod') + '] — ' + (i.locais?.nome||'—') + '</option>').join('');
+  sel.innerHTML = '<option value="">-- Selecionar --</option>' + allInstalacoes.filter(i => i.estado === 'activo' || i.estado === 'manutencao' || i.estado === 'danificado').map(i => '<option value="' + esc(i.id) + '" ' + (i.id===instalacaoId?'selected':'') + '>' + esc((i.epcs?.nome||'—') + ' [' + (i.codigo||'s/cod') + '] — ' + (i.locais?.nome||'—')) + '</option>').join('');
 
   updateInspModal();
   openModal('modal-nova-insp');
@@ -1274,7 +1279,7 @@ function closeModal(id) { document.getElementById(id).classList.remove('open'); 
 
 function showAlert(containerId, msg, type) {
   const types = { error: 'alert-error', success: 'alert-success', warn: 'alert-warn' };
-  document.getElementById(containerId).innerHTML = `<div class="alert ${types[type]||'alert-error'}">${msg}</div>`;
+  document.getElementById(containerId).innerHTML = `<div class="alert ${types[type]||'alert-error'}">${esc(msg)}</div>`;
 }
 
 function filterTable(tbodyId, q) {
@@ -1546,13 +1551,13 @@ function renderIndicadores() {
   }
   body.innerHTML = todos.map(l => `
     <tr>
-      <td><strong style='cursor:pointer;color:var(--navy);text-decoration:underline;' onclick='openLocalDetail("${l.id}")'>${l.nome}</strong></td>
-      <td>${tipoIcon[l.tipo] || ''} ${l.tipo}</td>
-      <td style="text-align:center;"><strong>${l.instalados}</strong></td>
-      <td style="text-align:center;color:var(--success);"><strong>${l.ok}</strong></td>
-      <td style="text-align:center;color:${l.danos>0?'var(--danger)':'inherit'};"><strong>${l.danos > 0 ? l.danos : '—'}</strong></td>
-      <td style="text-align:center;color:${l.danos>0?'var(--danger)':'inherit'};"><strong>${l.danos > 0 ? l.danos : '—'}</strong></td>
-      <td style="text-align:center;"><span class="badge ${l.danos > 2 ? 'badge-red' : l.danos > 0 ? 'badge-yellow' : 'badge-green'}">${l.danos}</span></td>
+      <td><strong style='cursor:pointer;color:var(--navy);text-decoration:underline;' onclick="openLocalDetail(${jsArg(l.id)})">${esc(l.nome)}</strong></td>
+      <td>${esc(tipoIcon[l.tipo] || '')} ${esc(l.tipo)}</td>
+      <td style="text-align:center;"><strong>${esc(l.instalados)}</strong></td>
+      <td style="text-align:center;color:var(--success);"><strong>${esc(l.ok)}</strong></td>
+      <td style="text-align:center;color:${esc(l.danos>0?'var(--danger)':'inherit')};"><strong>${esc(l.danos > 0 ? l.danos : '—')}</strong></td>
+      <td style="text-align:center;color:${esc(l.danos>0?'var(--danger)':'inherit')};"><strong>${esc(l.danos > 0 ? l.danos : '—')}</strong></td>
+      <td style="text-align:center;"><span class="badge ${esc(l.danos > 2 ? 'badge-red' : l.danos > 0 ? 'badge-yellow' : 'badge-green')}">${esc(l.danos)}</span></td>
     </tr>
   `).join('');
 }
@@ -1864,8 +1869,8 @@ function openLocalDetail(localId) {
   document.getElementById('modal-local-title').textContent = '📍 ' + local.nome + ' (' + local.tipo + ')';
 
   document.getElementById('local-detail-info').innerHTML = `
-    <div><span style="color:var(--gray-400);font-size:12px;">Tipo</span><br><strong>${tipos[local.tipo] || local.tipo}</strong></div>
-    <div><span style="color:var(--gray-400);font-size:12px;">Responsável</span><br><strong>${local.responsavel || '—'}</strong></div>
+    <div><span style="color:var(--gray-400);font-size:12px;">Tipo</span><br><strong>${esc(tipos[local.tipo] || local.tipo)}</strong></div>
+    <div><span style="color:var(--gray-400);font-size:12px;">Responsável</span><br><strong>${esc(local.responsavel || '—')}</strong></div>
     <div><span style="color:var(--gray-400);font-size:12px;">Instalações Activas</span><br><strong>${allInstalacoes.filter(i => i.local_id === localId && i.estado === 'activo').length}</strong></div>
     <div><span style="color:var(--gray-400);font-size:12px;">Danificados</span><br><strong style="color:var(--danger)">${allInstalacoes.filter(i => i.local_id === localId && i.estado === 'danificado').length}</strong></div>
     <div><span style="color:var(--gray-400);font-size:12px;">Em Manutenção</span><br><strong style="color:var(--warning)">${allInstalacoes.filter(i => i.local_id === localId && i.estado === 'manutencao').length}</strong></div>
@@ -1886,13 +1891,13 @@ function openLocalDetail(localId) {
       const inspStyle = diffInsp === null ? '' : diffInsp < 0 ? 'color:var(--danger);font-weight:700;' : diffInsp <= 30 ? 'color:var(--warning);font-weight:700;' : '';
       const manutStyle = diffManut === null ? '' : diffManut < 0 ? 'color:var(--danger);font-weight:700;' : diffManut <= 30 ? 'color:var(--warning);font-weight:700;' : '';
       return `<tr>
-        <td><strong>${i.epcs?.nome || '—'}</strong></td>
-        <td><span class="badge badge-blue">${i.codigo || '—'}</span></td>
-        <td>${i.data_instalacao || '—'}</td>
-        <td style="${inspStyle}">${i.data_proxima_inspecao || '—'}</td>
-        <td style="${manutStyle}">${i.data_proxima_manutencao || '—'}</td>
-        <td><span class="badge ${estadoBadge[i.estado] || 'badge-gray'}">${i.estado}</span></td>
-        <td style="font-size:12px;color:var(--gray-400);">${i.observacoes || '—'}</td>
+        <td><strong>${esc(i.epcs?.nome || '—')}</strong></td>
+        <td><span class="badge badge-blue">${esc(i.codigo || '—')}</span></td>
+        <td>${esc(i.data_instalacao || '—')}</td>
+        <td style="${inspStyle}">${esc(i.data_proxima_inspecao || '—')}</td>
+        <td style="${manutStyle}">${esc(i.data_proxima_manutencao || '—')}</td>
+        <td><span class="badge ${estadoBadge[i.estado] || 'badge-gray'}">${esc(i.estado)}</span></td>
+        <td style="font-size:12px;color:var(--gray-400);">${esc(i.observacoes || '—')}</td>
       </tr>`;
     }).join('');
   }
