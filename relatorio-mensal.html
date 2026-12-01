@@ -1280,7 +1280,41 @@ async function loadDadosMesPDF(r) {
   };
 }
 
+// === PROGRESSO DA GERAÇÃO DO PDF ===
+let _pdfEmCurso = false;
+function pdfProgresso(texto, atual, total) {
+  let ov = document.getElementById('pdf-progress-overlay');
+  if (!ov) {
+    ov = document.createElement('div');
+    ov.id = 'pdf-progress-overlay';
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,26,46,.55);z-index:3000;display:flex;align-items:center;justify-content:center;';
+    ov.innerHTML = '<div style="background:#fff;border-radius:10px;padding:26px 30px;width:340px;max-width:90vw;box-shadow:0 8px 32px rgba(0,0,0,.25);font-family:Barlow,sans-serif;">'
+      + '<div style="font-family:\'Barlow Condensed\',sans-serif;font-size:20px;font-weight:700;color:#1b2a4a;margin-bottom:6px;">📄 A gerar PDF…</div>'
+      + '<div id="pdf-progress-texto" style="font-size:14px;color:#5a6478;margin-bottom:12px;"></div>'
+      + '<div style="height:8px;background:#eef0f4;border-radius:4px;overflow:hidden;"><div id="pdf-progress-barra" style="height:100%;width:0;background:#c8102e;transition:width .2s;"></div></div>'
+      + '<div style="font-size:11px;color:#9099ab;margin-top:10px;">Não feche esta página até o download começar.</div></div>';
+    document.body.appendChild(ov);
+  }
+  ov.style.display = 'flex';
+  document.getElementById('pdf-progress-texto').textContent = texto + (total ? ' (' + atual + '/' + total + ')' : '');
+  // Barra: dados 0-10%, gráficos 10-50%, fotografias 50-95%, final 100%
+  let pct = 5;
+  if (texto.startsWith('A desenhar')) pct = 10 + 40 * (atual / total);
+  else if (texto.startsWith('A descarregar')) pct = 50 + 45 * (atual / total);
+  else if (texto.startsWith('A finalizar')) pct = 98;
+  document.getElementById('pdf-progress-barra').style.width = pct + '%';
+}
+function pdfProgressoFim() {
+  const ov = document.getElementById('pdf-progress-overlay');
+  if (ov) ov.style.display = 'none';
+  _pdfEmCurso = false;
+}
+
 async function gerarPDFById(id) {
+  if (_pdfEmCurso) return;
+  _pdfEmCurso = true;
+  pdfProgresso('A carregar dados do relatório…');
+  try {
   // Usar sempre a versão mais recente da base de dados
   const { data: fresco } = await sb.from('relatorios_mensais')
     .select('*, centros_custo(nome,codigo), profiles(nome)').eq('id', id).single();
@@ -1290,13 +1324,22 @@ async function gerarPDFById(id) {
   if (!r) return;
   const dados = await loadDadosMesPDF(r);
   await gerarPDFData(r, dados);
+  } catch(e) {
+    console.error(e); alert('Erro ao gerar o PDF: ' + (e?.message || e));
+  } finally { pdfProgressoFim(); }
 }
 
 async function gerarPDF() {
-  if (!currentRel) return;
-  await guardarRelatorio();
-  const dados = await loadDadosMesPDF(currentRel);
-  await gerarPDFData(currentRel, dados);
+  if (!currentRel || _pdfEmCurso) return;
+  _pdfEmCurso = true;
+  pdfProgresso('A gravar e carregar dados do relatório…');
+  try {
+    await guardarRelatorio();
+    const dados = await loadDadosMesPDF(currentRel);
+    await gerarPDFData(currentRel, dados);
+  } catch(e) {
+    console.error(e); alert('Erro ao gerar o PDF: ' + (e?.message || e));
+  } finally { pdfProgressoFim(); }
 }
 
 // Reduz uma imagem base64 para uma largura máxima (mantém proporções e transparência)
@@ -1725,7 +1768,9 @@ async function gerarPDFData(r, dados) {
       // 4 gráficos por página: nova página a partir do 5.º
       if(i === 4) { doc.addPage(); gy = 30; }
 
+      pdfProgresso('A desenhar gráficos', i+1, grafDefs.length);
       const img1 = await renderChartToPDF(def1, gW2, gH2);
+      if (def2) pdfProgresso('A desenhar gráficos', i+2, grafDefs.length);
       const img2 = def2 ? await renderChartToPDF(def2, gW2, gH2) : null;
 
       doc.setFontSize(10); doc.setFont(undefined,'bold'); doc.setTextColor(27,42,74);
@@ -1776,6 +1821,7 @@ async function gerarPDFData(r, dados) {
     let fx = 14, fy = y;
     for(let i = 0; i < validFotos.length; i++) {
       const f = validFotos[i];
+      pdfProgresso('A descarregar fotografias', i+1, validFotos.length);
       const imgData = await loadImg(f.url);
       if (!imgData) continue;
       const fH = colW * 3/4; // altura fixa (4:3) para todas as fotos
@@ -1818,6 +1864,7 @@ async function gerarPDFData(r, dados) {
     doc.text('EIP Angola | Relatório Mensal de Segurança | '+MESES[r.mes-1]+' '+r.ano, pW/2, pH-6, {align:'center'});
     doc.text('Pág '+i+' de '+pc, pW-14, pH-6, {align:'right'});
   }
+  pdfProgresso('A finalizar o ficheiro…');
   doc.save('RMS_'+(r.centros_custo?.nome||'CC').replace(/ /g,'_')+'_'+MESES[r.mes-1]+'_'+r.ano+'.pdf');
 }
 
