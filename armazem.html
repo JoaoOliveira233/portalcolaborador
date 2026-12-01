@@ -773,7 +773,7 @@ const LIBS = {
 };
 
 const ROLE_LABELS = { admin: 'Administrador', tqs: 'Técnico QSA', apontador: 'Apontador', mecanico: 'Mecânico', gestor_oficina: 'Gestor de Oficina', encarregado: 'Encarregado', viewer: 'Visualizador' };
-const NIVEL_LABELS = { admin: 'Admin', operador: 'Operador', consulta: 'Consulta' };
+const NIVEL_LABELS = { admin: 'Admin', gestor: 'Gestor', operador: 'Operador', consulta: 'Consulta' };
 const TIPO_ARM = { fisico: '🏭 Físico', pessoa: '👷 Pessoa', viatura: '🚚 Viatura' };
 const TIPO_PED = { requisicao: 'Requisição', transferencia: 'Transferência', devolucao: 'Devolução' };
 const EST_PED = {
@@ -788,7 +788,7 @@ const DECISAO = { devolver_origem: 'Devolvido à origem', receber_destino: 'Rece
 const EIP_MORADA = ['Rua Kwamme Nkrumah, 207', 'LUANDA - ANGOLA', 'Tel: 937 781 814', 'Email: geral@eipangola.co.ao'];
 const UNIDADES = ['un', 'm', 'km', 'kg', 'ton', 'l', 'm²', 'm³', 'rolo', 'bobine', 'cx', 'par', 'jogo', 'saco', 'conjunto', 'lata', 'balde'];
 
-let currentUser = null, ME = null, NIVEL = 'sem_acesso', IS_ADMIN = false, CAN_OP = false;
+let currentUser = null, ME = null, NIVEL = 'sem_acesso', IS_ADMIN = false, IS_GESTOR = false, CAN_OP = false;
 const D = { estaleiros: [], armazens: [], locs: [], artigos: [], colabs: [], ccs: [], viaturas: [], fornecedores: [], profiles: [] };
 const M = { est: {}, arm: {}, loc: {}, art: {}, col: {}, cc: {}, via: {}, forn: {}, prof: {}, eime: {} };
 
@@ -1069,13 +1069,14 @@ async function loadProfile() {
   ME = data;
   NIVEL = await rpc('arm_nivel', {});
   if (NIVEL === 'sem_acesso') { showAlert('login-alert', 'Não tem acesso ao Portal Armazém. Peça acesso ao administrador.', 'warn'); await sb.auth.signOut(); return; }
-  IS_ADMIN = NIVEL === 'admin'; CAN_OP = IS_ADMIN || NIVEL === 'operador';
+  // Consulta < Operador (cria/requisita/expede) < Gestor (aprova, configura, edita) < Admin (+ apagar/anular)
+  IS_ADMIN = NIVEL === 'admin'; IS_GESTOR = IS_ADMIN || NIVEL === 'gestor'; CAN_OP = IS_GESTOR || NIVEL === 'operador';
   $('login-screen').style.display = 'none'; $('app-screen').style.display = 'flex';
   const nome = data.nome || data.email;
   $('topbar-user-name').textContent = window.innerWidth < 768 ? nome.split(' ')[0] : nome;
-  $('topbar-user-role').textContent = (ROLE_LABELS[data.role] || data.role) + ' · Armazém: ' + (NIVEL_LABELS[NIVEL] || NIVEL);
+  $('topbar-user-role').textContent = 'Armazém · ' + (NIVEL_LABELS[NIVEL] || NIVEL);
   document.querySelectorAll('.only-oper').forEach(el => el.style.display = CAN_OP ? '' : 'none');
-  document.querySelectorAll('.only-admin').forEach(el => el.style.display = IS_ADMIN ? '' : 'none');
+  document.querySelectorAll('.only-admin').forEach(el => el.style.display = IS_GESTOR ? '' : 'none');
   loading(true);
   try { await loadBase(); initFiltros(); await navigate('painel'); }
   catch (e) { toast(errText(e), 'err'); }
@@ -1166,9 +1167,9 @@ async function atualizarContadores() {
     const { data, error } = await sb.from('arm_v_alertas').select('*').single();
     if (error) throw error; ALERTAS = data;
     const set = (id, n) => { const el = $(id); el.textContent = n; el.style.display = n > 0 ? 'inline-block' : 'none'; };
-    set('cnt-pedidos', IS_ADMIN ? data.pedidos_por_aprovar + data.pedidos_por_expedir : data.pedidos_por_expedir);
+    set('cnt-pedidos', IS_GESTOR ? data.pedidos_por_aprovar + data.pedidos_por_expedir : data.pedidos_por_expedir);
     set('cnt-guias', data.guias_em_transito); set('cnt-div', data.divergencias_pendentes); set('cnt-minimo', data.artigos_abaixo_minimo);
-    set('cnt-inv', IS_ADMIN ? (data.inventarios_por_aprovar || 0) : (data.inventarios_em_contagem || 0)); set('cnt-abt', IS_ADMIN ? (data.abates_por_aprovar || 0) : 0);
+    set('cnt-inv', IS_GESTOR ? (data.inventarios_por_aprovar || 0) : (data.inventarios_em_contagem || 0)); set('cnt-abt', IS_GESTOR ? (data.abates_por_aprovar || 0) : 0);
     set('cnt-eime', (data.eimes_calibracao_vencida || 0) + (data.eimes_calibracao_a_vencer || 0));
   } catch (e) { /* silencioso */ }
 }
@@ -1186,15 +1187,15 @@ async function renderPainel() {
   const a = al.data; ALERTAS = a; const h = hoje();
   const kpi = (n, l, page, cls) => `<div class="kpi ${n === 0 ? 'zero' : cls}" onclick="${page}"><div class="n">${n}</div><div class="l">${l}</div></div>`;
   $('painel-kpis').innerHTML =
-    kpi(a.pedidos_por_aprovar, IS_ADMIN ? 'Pedidos para aprovar' : 'Pedidos à espera de aprovação', "navigate('pedidos').then(()=>setPedTab(document.querySelector('#ped-tabs [data-f=pendente]')))", 'warn') +
+    kpi(a.pedidos_por_aprovar, IS_GESTOR ? 'Pedidos para aprovar' : 'Pedidos à espera de aprovação', "navigate('pedidos').then(()=>setPedTab(document.querySelector('#ped-tabs [data-f=pendente]')))", 'warn') +
     kpi(a.pedidos_por_expedir, 'Pedidos aprovados por expedir', "navigate('pedidos').then(()=>setPedTab(document.querySelector('#ped-tabs [data-f=expedir]')))", 'warn') +
     kpi(a.guias_em_transito, 'Guias em trânsito', "navigate('guias')", '') +
     kpi(a.guias_atrasadas, 'Guias atrasadas', "navigate('guias')", 'danger') +
     kpi(a.divergencias_pendentes, 'Divergências por resolver', "navigate('divergencias')", 'danger') +
     kpi(a.artigos_abaixo_minimo, 'Artigos abaixo do mínimo', 'stockFiltroMinimo()', 'warn') +
     kpi(a.inventarios_em_contagem || 0, 'Inventários em contagem', "navigate('inventarios')", '') +
-    kpi(a.inventarios_por_aprovar || 0, IS_ADMIN ? 'Inventários para aprovar' : 'Inventários à espera de aprovação', "navigate('inventarios').then(()=>setInvTab(document.querySelector('#inv-tabs [data-f=submetido]')))", 'warn') +
-    kpi(a.abates_por_aprovar || 0, IS_ADMIN ? 'Abates para aprovar' : 'Abates à espera de aprovação', "navigate('abates')", 'warn') +
+    kpi(a.inventarios_por_aprovar || 0, IS_GESTOR ? 'Inventários para aprovar' : 'Inventários à espera de aprovação', "navigate('inventarios').then(()=>setInvTab(document.querySelector('#inv-tabs [data-f=submetido]')))", 'warn') +
+    kpi(a.abates_por_aprovar || 0, IS_GESTOR ? 'Abates para aprovar' : 'Abates à espera de aprovação', "navigate('abates')", 'warn') +
     kpi(a.eimes_calibracao_vencida || 0, 'EIMEs com calibração vencida', "navigate('eimes').then(()=>setEimeTab(document.querySelector('#eime-tabs [data-f=calibrar]')))", 'danger') +
     kpi(a.eimes_calibracao_a_vencer || 0, 'EIMEs a calibrar nos próximos 2 meses', "navigate('eimes').then(()=>setEimeTab(document.querySelector('#eime-tabs [data-f=calibrar]')))", 'warn');
   $('painel-pedidos').innerHTML = miniTable([
@@ -1272,7 +1273,7 @@ function drawStock() {
       { t: 'Un.', v: r => r.unidade },
       { t: 'Quantidade', cls: 'num', h: r => `<strong>${fmtQ(r.quantidade)}</strong>`, s: r => Number(r.quantidade) },
       { t: 'Valor (USD)', cls: 'num hide-m', v: r => fmtU(r.valor_usd), s: r => Number(r.valor_usd ?? -1) },
-      ...(IS_ADMIN ? [{ t: '', nosort: true, h: r => `<button class="btn btn-outline btn-sm" onclick="event.stopPropagation();acertarStock('${r.artigo_id}','${r.localizacao_id}',${Number(r.quantidade)})">✏️ Acertar</button>` }] : [])
+      ...(IS_GESTOR ? [{ t: '', nosort: true, h: r => `<button class="btn btn-outline btn-sm" onclick="event.stopPropagation();acertarStock('${r.artigo_id}','${r.localizacao_id}',${Number(r.quantidade)})">✏️ Acertar</button>` }] : [])
     ], stockLinhasLocal(), { onRow: r => abrirArtigoDetalhe(r.artigo_id), empty: 'Nenhum stock com estes filtros', resetShown: true });
   }
 }
@@ -1367,7 +1368,7 @@ async function abrirArtigoDetalhe(id) {
       <div class="sec-title">Últimos movimentos</div>
       ${miniTable([{ t: 'Data', v: m => fmtD(m.data) }, { t: 'Operação', v: m => m.arm_operacoes?.numero || '' }, { t: 'Tipo', v: m => TIPO_MOV[m.tipo] }, { t: 'Armazém / localização', v: m => armNome(m.armazem_id) + ' / ' + locNome(m.localizacao_id) }, { t: 'Qtd', cls: 'num', h: m => `<span class="${m.quantidade < 0 ? 'neg' : 'pos'}">${m.quantidade > 0 ? '+' : ''}${fmtQ(m.quantidade)}</span>` }], mv.data, 'Sem movimentos')}`;
     $('gen-footer').innerHTML = `<div class="left"><button class="btn btn-outline btn-sm" onclick="closeModal('modal-gen');verMovimentosArtigo('${id}')">📜 Todos os movimentos</button></div>` +
-      (CAN_OP ? `<button class="btn btn-outline" onclick="openArtigo('${id}')">✏️ Editar artigo</button>` : '') + `<button class="btn btn-primary" onclick="closeModal('modal-gen')">Fechar</button>`;
+      (IS_GESTOR ? `<button class="btn btn-outline" onclick="openArtigo('${id}')">✏️ Editar artigo</button>` : '') + `<button class="btn btn-primary" onclick="closeModal('modal-gen')">Fechar</button>`;
     openModal('modal-gen');
   } catch (e) { toast(errText(e), 'err'); }
   loading(false);
@@ -1401,6 +1402,7 @@ function drawArtigos() {
 let ART_EDIT = null, ART_FOTO_FILE = null, ART_FOTO_REMOVER = false, ART_CALLBACK = null;
 async function openArtigo(id = null, callback = null) {
   if (!CAN_OP) return;
+  if (id && !IS_GESTOR) return; // editar artigos existentes é do Gestor
   ART_EDIT = id; ART_FOTO_FILE = null; ART_FOTO_REMOVER = false; ART_CALLBACK = callback;
   const a = id ? M.art[id] : null;
   $('artigo-title').textContent = a ? '✏️ Editar ' + a.codigo : '🏷️ Novo artigo';
@@ -1451,7 +1453,7 @@ async function guardarArtigo() {
   const cal = $('a-eime').checked && precisa ? numVal('a-cal') : null;
   if (cal != null && !(Number.isInteger(cal) && cal >= 1 && cal <= 120)) return showAlert('artigo-alert', 'A periodicidade de calibração tem de ser entre 1 e 120 meses.');
   const payload = { nome, unidade, nsap: $('a-nsap').value.trim() || null, stock_minimo: minimo, eime: $('a-eime').checked, precisa_calibracao: precisa, calibracao_meses: cal, marca: $('a-marca').value.trim() || null, modelo: $('a-modelo').value.trim() || null, observacoes: $('a-obs').value.trim() || null };
-  if (IS_ADMIN) payload.ativo = $('a-ativo').checked;
+  if (IS_GESTOR) payload.ativo = $('a-ativo').checked;
   $('a-guardar').disabled = true; loading(true);
   try {
     let row;
@@ -1460,7 +1462,7 @@ async function guardarArtigo() {
     const antigo = ART_EDIT ? M.art[ART_EDIT]?.foto_path : null;
     if (ART_FOTO_FILE) {
       const path = `artigos/${row.id}_${Date.now()}.jpg`;
-      const up = await sb.storage.from('armazem-fotos').upload(path, ART_FOTO_FILE, { contentType: 'image/jpeg', upsert: true });
+      const up = await sb.storage.from('armazem-fotos').upload(path, ART_FOTO_FILE, { contentType: 'image/jpeg', upsert: false });
       if (up.error) throw up.error;
       const r2 = await sb.from('arm_artigos').update({ foto_path: path }).eq('id', row.id); if (r2.error) throw r2.error;
       if (antigo) sb.storage.from('armazem-fotos').remove([antigo]);
@@ -1660,7 +1662,7 @@ function entMoedaMudou() {
 function entAddLinha() {
   const tr = document.createElement('tr');
   tr.innerHTML = `<td><div class="art-cell"><input class="inp art" placeholder="Escreva código, NSAP ou nome..."><button class="btn btn-outline btn-sm" type="button" title="Criar artigo novo" onclick="artigoRapido(this.previousElementSibling)">+ Novo</button></div><div class="eime-box" style="display:none;"></div></td>
-    <td><div style="display:flex;gap:4px;"><select class="inp loc"></select>${IS_ADMIN ? `<button class="btn btn-outline btn-sm" type="button" title="Criar localização neste armazém" onclick="locRapida(this)">+</button>` : ''}</div></td>
+    <td><div style="display:flex;gap:4px;"><select class="inp loc"></select>${IS_GESTOR ? `<button class="btn btn-outline btn-sm" type="button" title="Criar localização neste armazém" onclick="locRapida(this)">+</button>` : ''}</div></td>
     <td><div class="qtd-cell"><input class="inp qtd num" type="number" min="0" step="0.001" style="width:110px;" oninput="entRecalc();entEimes(this.closest('tr'))"><span class="muted un"></span></div></td>
     <td class="ent-preco"><input class="inp preco num" type="number" min="0" step="0.0001" style="width:120px;" oninput="entRecalc()"></td>
     <td class="ent-preco num usd">—</td>
@@ -1890,7 +1892,7 @@ async function openNovoPedido(tipoInicial = 'requisicao') {
     <div class="form-group"><label>Observações</label><input type="text" id="np-obs" placeholder="Para que obra / frente de trabalho, urgência..."></div>
     <div class="hint" id="np-hint" style="margin-bottom:8px;"></div>
     ${linhasBox('np-linhas', [{ t: 'Artigo', w: '40%' }, { t: 'Quantidade', cls: 'num' }, { t: 'De que armazém', w: '34%' }], 'Adicionar artigo', 'npAddLinha()')}`;
-  $('gen-footer').innerHTML = `<button class="btn btn-outline" onclick="closeModal('modal-gen')">Cancelar</button><button class="btn btn-primary" id="np-ok" onclick="guardarPedido()">${IS_ADMIN ? 'Criar e aprovar' : 'Enviar pedido'}</button>`;
+  $('gen-footer').innerHTML = `<button class="btn btn-outline" onclick="closeModal('modal-gen')">Cancelar</button><button class="btn btn-primary" id="np-ok" onclick="guardarPedido()">${IS_GESTOR ? 'Criar e aprovar' : 'Enviar pedido'}</button>`;
   attachPicker($('np-nome'), () => itensColabs(), it => {
     const pa = D.armazens.find(a => a.tipo === 'pessoa' && a.ativo && a.responsavel_id === it.id);
     if (pa && $('np-tipo').value !== 'devolucao' && !$('np-dest').value) $('np-dest').value = pa.id;
@@ -1910,7 +1912,7 @@ function npTipoMudou() {
   if (t === 'devolucao') [...$('np-dest').querySelectorAll('option')].forEach(o => { if (o.value && M.arm[o.value]?.tipo !== 'fisico') o.remove(); });
   [...$('np-dest').querySelectorAll('optgroup')].forEach(g => { if (!g.children.length) g.remove(); });
   if (destAtual && [...$('np-dest').options].some(o => o.value === destAtual)) $('np-dest').value = destAtual;
-  $('np-hint').textContent = t === 'requisicao' ? (IS_ADMIN ? 'A origem é opcional: se não a indicar, escolhe-a a seguir no ecrã de aprovação.' : 'A origem é opcional: o administrador escolhe de onde sai o material ao aprovar.') : (IS_ADMIN ? 'Indique de que armazém sai cada artigo. Como é administrador, fica aprovado logo e pode expedir de seguida.' : 'Indique de que armazém sai cada artigo. O pedido só avança depois de aprovado pelo administrador.');
+  $('np-hint').textContent = t === 'requisicao' ? (IS_GESTOR ? 'A origem é opcional: se não a indicar, escolhe-a a seguir no ecrã de aprovação.' : 'A origem é opcional: o administrador escolhe de onde sai o material ao aprovar.') : (IS_GESTOR ? 'Indique de que armazém sai cada artigo. Como é administrador, fica aprovado logo e pode expedir de seguida.' : 'Indique de que armazém sai cada artigo. O pedido só avança depois de aprovado pelo administrador.');
   $('np-linhas').innerHTML = ''; npAddLinha();
 }
 function npDispPorArmazem(artId) {
@@ -1953,7 +1955,7 @@ async function guardarPedido() {
   try {
     const r = await rpc('arm_criar_pedido', { p: { tipo, destino_armazem_id: dest, em_nome_de_id: $('np-nome').dataset.id || null, data_necessaria: $('np-data').value || null, observacoes: $('np-obs').value, linhas } });
     closeModal('modal-gen');
-    if (IS_ADMIN) {
+    if (IS_GESTOR) {
       // o que o administrador regista fica aprovado: se todas as linhas têm origem, aprova já; senão abre o ecrã de aprovação
       if (linhas.every(l => l.origem_armazem_id)) {
         const { data: ped, error } = await sb.from('arm_pedidos').select(SEL_PEDIDO).eq('id', r.id).single(); if (error) throw error;
@@ -2018,9 +2020,9 @@ async function abrirPedido(id) {
     }
     $('gen-body').innerHTML = h;
     let left = '', right = '';
-    if (p.estado === 'pendente' && (IS_ADMIN || (CAN_OP && p.solicitante_id === ME.id))) left += `<button class="btn btn-outline btn-sm" onclick="cancelarPedido('${p.id}')">Cancelar pedido</button>`;
-    if (IS_ADMIN && p.estado === 'pendente') { left += `<button class="btn btn-red btn-sm" onclick="rejeitarPedido('${p.id}')">Rejeitar</button>`; right += `<button class="btn btn-success" onclick="abrirAprovacao('${p.id}')">✔ Aprovar…</button>`; }
-    if (IS_ADMIN && ['aprovado', 'em_curso'].includes(p.estado)) left += `<button class="btn btn-outline btn-sm" onclick="fecharPedido('${p.id}')">Fechar pedido</button>`;
+    if (p.estado === 'pendente' && (IS_GESTOR || (CAN_OP && p.solicitante_id === ME.id))) left += `<button class="btn btn-outline btn-sm" onclick="cancelarPedido('${p.id}')">Cancelar pedido</button>`;
+    if (IS_GESTOR && p.estado === 'pendente') { left += `<button class="btn btn-red btn-sm" onclick="rejeitarPedido('${p.id}')">Rejeitar</button>`; right += `<button class="btn btn-success" onclick="abrirAprovacao('${p.id}')">✔ Aprovar…</button>`; }
+    if (IS_GESTOR && ['aprovado', 'em_curso'].includes(p.estado)) left += `<button class="btn btn-outline btn-sm" onclick="fecharPedido('${p.id}')">Fechar pedido</button>`;
     if (IS_ADMIN) left += `<button class="btn btn-red btn-sm" onclick="apagarPedido('${p.id}', ${guias.length})">🗑️ Apagar</button>`;
     if (CAN_OP && ['aprovado', 'em_curso'].includes(p.estado)) right += `<button class="btn btn-primary" onclick="abrirExpedicao('${p.id}')">🚚 Expedir…</button>`;
     $('gen-footer').innerHTML = `<div class="left">${left}</div>${right}<button class="btn btn-outline" onclick="closeModal('modal-gen')">Fechar</button>`;
@@ -2296,7 +2298,7 @@ async function abrirGuia(id) {
     $('gen-body').innerHTML = h;
     let left = '', right = '';
     if (IS_ADMIN) left += `<button class="btn btn-red btn-sm" onclick="apagarGuia('${g.id}','${esc(g.numero)}','${g.estado}')">🗑️ Apagar</button>`;
-    if (IS_ADMIN && g.estado === 'em_transito') left += `<button class="btn btn-outline btn-sm" onclick="cancelarGuia('${g.id}')">Cancelar guia (fica no histórico)</button>`;
+    if (IS_GESTOR && g.estado === 'em_transito') left += `<button class="btn btn-outline btn-sm" onclick="cancelarGuia('${g.id}')">Cancelar guia (fica no histórico)</button>`;
     if (CAN_OP && g.estado === 'em_transito') right += `<button class="btn btn-success" onclick="abrirRececao('${g.id}')">📦 Registar receção…</button>`;
     right += `<button class="btn btn-outline" onclick="gerarGuiaPDF('${g.id}')">📄 Imprimir guia</button>`;
     $('gen-footer').innerHTML = `<div class="left">${left}</div>${right}<button class="btn btn-outline" onclick="closeModal('modal-gen')">Fechar</button>`;
@@ -2419,7 +2421,7 @@ function drawDivergencias() {
     { t: 'Valor (USD)', cls: 'num', v: d => fmtU(d.custo_unit_usd == null ? null : d.quantidade * d.custo_unit_usd) }
   ];
   if (DIV_TAB === 'resolvida') cols.push({ t: 'Decisão', h: d => `${badge(DECISAO[d.decisao], d.decisao === 'perda' ? 'b-red' : 'b-gray')}<div class="muted">${esc(profNome(d.resolvida_por))} · ${fmtD(d.resolvida_em)}</div>` });
-  else if (IS_ADMIN) cols.push({ t: '', nosort: true, h: d => `<button class="btn btn-primary btn-sm" onclick="event.stopPropagation();abrirResolver('${d.id}')">Resolver…</button>` });
+  else if (IS_GESTOR) cols.push({ t: '', nosort: true, h: d => `<button class="btn btn-primary btn-sm" onclick="event.stopPropagation();abrirResolver('${d.id}')">Resolver…</button>` });
   renderTable('tbl-div', cols, DIVS.filter(d => d.estado === DIV_TAB), { empty: DIV_TAB === 'pendente' ? 'Nenhuma divergência por resolver 👍' : 'Nenhuma divergência resolvida', resetShown: true });
 }
 function abrirResolver(id) {
@@ -2633,7 +2635,7 @@ async function abrirInventario(id) {
     const i = await carregarInventario(id); INV = i; INV_NOVAS = 0;
     const L = i.arm_inventario_linhas, contados = L.filter(l => l.qtd_contada != null).length;
     const podeContar = i.estado === 'em_contagem' && CAN_OP;
-    const verSistema = IS_ADMIN && i.estado !== 'em_contagem' || ['aprovado', 'cancelado'].includes(i.estado);
+    const verSistema = IS_GESTOR && i.estado !== 'em_contagem' || ['aprovado', 'cancelado'].includes(i.estado);
     $('modal-gen-box').className = 'modal xl';
     $('gen-title').innerHTML = `📋 Inventário ${esc(i.numero)} ${badge(EST_INV[i.estado][0], EST_INV[i.estado][1])}`;
     let h = `<div id="inv-alert"></div><div class="info-grid">
@@ -2666,7 +2668,7 @@ async function abrirInventario(id) {
       if (verSistema) {
         cols.push({ t: 'Diferença', cls: 'num', h: l => { const d = invDif(l); return d == null ? '—' : d === 0 ? '<span class="muted">0</span>' : `<strong class="${d < 0 ? 'neg' : 'pos'}">${d > 0 ? '+' : ''}${fmtQ(d)}</strong>`; } });
         cols.push({ t: 'Valor dif. (USD)', cls: 'num', h: l => { const d = invDif(l), c = M.art[l.artigo_id]?.custo_medio_usd; return !d || c == null ? '—' : `<span class="${d < 0 ? 'neg' : 'pos'}">${fmtU(d * c)}</span>`; } });
-        if (i.estado === 'submetido' && IS_ADMIN) cols.push({ t: 'Acertar', h: l => invDif(l) ? `<input type="checkbox" class="inv-apl" data-id="${l.id}" checked style="width:18px;height:18px;">` : '' });
+        if (i.estado === 'submetido' && IS_GESTOR) cols.push({ t: 'Acertar', h: l => invDif(l) ? `<input type="checkbox" class="inv-apl" data-id="${l.id}" checked style="width:18px;height:18px;">` : '' });
         if (i.estado === 'aprovado') cols.push({ t: 'Acertado', h: l => invDif(l) ? (l.aplicar ? '✔' : '<span class="muted">não</span>') : '' });
       }
       cols.push({ t: 'Contado por', h: l => l.contado_por ? `${esc(profNome(l.contado_por))}<div class="muted">${fmtDT(l.contado_em)}</div>` : '—' });
@@ -2681,13 +2683,13 @@ async function abrirInventario(id) {
 
     let left = '', right = '';
     const dono = i.criado_por === ME.id;
-    if (['em_contagem', 'submetido'].includes(i.estado) && (IS_ADMIN || (CAN_OP && dono))) left += `<button class="btn btn-outline btn-sm" onclick="cancelarInventario('${i.id}')">Cancelar inventário</button>`;
-    if (IS_ADMIN && i.estado === 'submetido') left += `<button class="btn btn-outline btn-sm" onclick="devolverInventario('${i.id}')">↩ Devolver para recontagem</button>`;
+    if (['em_contagem', 'submetido'].includes(i.estado) && (IS_GESTOR || (CAN_OP && dono))) left += `<button class="btn btn-outline btn-sm" onclick="cancelarInventario('${i.id}')">Cancelar inventário</button>`;
+    if (IS_GESTOR && i.estado === 'submetido') left += `<button class="btn btn-outline btn-sm" onclick="devolverInventario('${i.id}')">↩ Devolver para recontagem</button>`;
     if (IS_ADMIN) left += `<button class="btn btn-red btn-sm" onclick="apagarInventario('${i.id}')">🗑️ Apagar</button>`;
     right += `<button class="btn btn-outline" onclick="folhaContagemPDF('${i.id}')">📄 Folha de contagem</button>`;
     if (verSistema) right += `<button class="btn btn-outline" onclick="relatorioInventario('${i.id}','pdf')">📄 Relatório</button><button class="btn btn-outline" onclick="relatorioInventario('${i.id}','xlsx')">📊 Excel</button>`;
     if (podeContar) right += `<button class="btn btn-outline" id="inv-guardar" onclick="guardarContagem(false)">💾 Guardar</button><button class="btn btn-primary" id="inv-submeter" onclick="guardarContagem(true)">✔ Guardar e submeter</button>`;
-    if (IS_ADMIN && i.estado === 'submetido') right += `<button class="btn btn-success" id="inv-aprovar" onclick="aprovarInventario('${i.id}')">✔ Aprovar e acertar stock</button>`;
+    if (IS_GESTOR && i.estado === 'submetido') right += `<button class="btn btn-success" id="inv-aprovar" onclick="aprovarInventario('${i.id}')">✔ Aprovar e acertar stock</button>`;
     $('gen-footer').innerHTML = `<div class="left">${left}</div>${right}<button class="btn btn-outline" onclick="closeModal('modal-gen')">Fechar</button>`;
     openModal('modal-gen');
   } catch (e) { toast(errText(e), 'err'); }
@@ -2889,11 +2891,11 @@ function openNovoAbate() {
     <div class="form-row-3">
       <div class="form-group"><label>Armazém <span class="req">*</span></label><select id="ab-arm" onchange="abArmMudou()"></select></div>
       <div class="form-group"><label>Motivo <span class="req">*</span></label><select id="ab-mot"><option value="">— escolher —</option>${Object.entries(MOTIVO_ABATE).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
-      <div class="form-group"><label>&nbsp;</label><div class="hint" style="margin-top:10px;">${IS_ADMIN ? 'Como é administrador, o abate fica aprovado logo e o stock sai de imediato.' : 'O stock só sai depois de o administrador aprovar.'}</div></div>
+      <div class="form-group"><label>&nbsp;</label><div class="hint" style="margin-top:10px;">${IS_GESTOR ? 'Como é administrador, o abate fica aprovado logo e o stock sai de imediato.' : 'O stock só sai depois de o administrador aprovar.'}</div></div>
     </div>
     <div class="form-group"><label>O que aconteceu <span class="req">*</span></label><textarea id="ab-desc" rows="2" placeholder="Ex.: caiu da grua durante a descarga no apoio 145"></textarea></div>
     ${linhasBox('ab-linhas', [{ t: 'Artigo (com stock neste armazém)', w: '42%' }, { t: 'Localização' }, { t: 'Disponível' }, { t: 'Quantidade a abater' }], 'Adicionar linha', 'abAddLinha()')}`;
-  $('gen-footer').innerHTML = `<button class="btn btn-outline" onclick="closeModal('modal-gen')">Cancelar</button><button class="btn btn-red" id="ab-ok" onclick="guardarAbate()">${IS_ADMIN ? 'Registar e aprovar abate' : 'Enviar para aprovação'}</button>`;
+  $('gen-footer').innerHTML = `<button class="btn btn-outline" onclick="closeModal('modal-gen')">Cancelar</button><button class="btn btn-red" id="ab-ok" onclick="guardarAbate()">${IS_GESTOR ? 'Registar e aprovar abate' : 'Enviar para aprovação'}</button>`;
   fillArmSelect('ab-arm'); $('ab-linhas').dataset.add = 'abAddLinha'; ABT_STOCK = []; abAddLinha();
   openModal('modal-gen');
 }
@@ -2934,7 +2936,7 @@ async function guardarAbate() {
   });
   if (err) return showAlert('ab-alert', err);
   if (!linhas.length) return showAlert('ab-alert', 'Adicione pelo menos uma linha.');
-  if (IS_ADMIN && !(await confirmar('Abater material', 'O material sai do stock de imediato. Continuar?', true, 'Abater'))) return;
+  if (IS_GESTOR && !(await confirmar('Abater material', 'O material sai do stock de imediato. Continuar?', true, 'Abater'))) return;
   $('ab-ok').disabled = true; loading(true);
   try {
     const r = await rpc('arm_criar_abate', { p: { armazem_id: arm, motivo: mot, descricao: desc, linhas } });
@@ -2963,8 +2965,8 @@ async function abrirAbate(id) {
       { t: 'Valor (USD)', cls: 'num', v: l => a.estado === 'aprovado' ? fmtU(valMov[l.artigo_id]) : (M.art[l.artigo_id]?.custo_medio_usd == null ? '—' : fmtU(l.quantidade * M.art[l.artigo_id].custo_medio_usd)) }], a.arm_abate_linhas);
     $('gen-body').innerHTML = h;
     let left = '', right = '';
-    if (a.estado === 'pendente' && (IS_ADMIN || (CAN_OP && a.solicitado_por === ME.id))) left += `<button class="btn btn-outline btn-sm" onclick="cancelarAbate('${a.id}')">Cancelar</button>`;
-    if (IS_ADMIN && a.estado === 'pendente') { left += `<button class="btn btn-outline btn-sm" onclick="rejeitarAbate('${a.id}')">Rejeitar</button>`; right += `<button class="btn btn-red" onclick="aprovarAbate('${a.id}')">✔ Aprovar abate</button>`; }
+    if (a.estado === 'pendente' && (IS_GESTOR || (CAN_OP && a.solicitado_por === ME.id))) left += `<button class="btn btn-outline btn-sm" onclick="cancelarAbate('${a.id}')">Cancelar</button>`;
+    if (IS_GESTOR && a.estado === 'pendente') { left += `<button class="btn btn-outline btn-sm" onclick="rejeitarAbate('${a.id}')">Rejeitar</button>`; right += `<button class="btn btn-red" onclick="aprovarAbate('${a.id}')">✔ Aprovar abate</button>`; }
     if (IS_ADMIN) left += `<button class="btn btn-red btn-sm" onclick="apagarAbate('${a.id}')">🗑️ Apagar</button>`;
     right += `<button class="btn btn-outline" onclick="autoAbatePDF('${a.id}')">📄 Auto de abate</button>`;
     $('gen-footer').innerHTML = `<div class="left">${left}</div>${right}<button class="btn btn-outline" onclick="closeModal('modal-gen')">Fechar</button>`;
@@ -3827,7 +3829,7 @@ function drawArmazens() {
     { t: 'Responsável', h: a => esc(armResponsavel(a.id)) + (a.viatura_id ? `<div class="muted">${esc(viaLabel(a.viatura_id))}</div>` : '') },
     { t: 'Localizações', h: a => { const ls = locsDoArmazem(a.id); return `<span class="muted">${ls.length} — ${esc(ls.slice(0, 3).map(l => l.nome).join(', '))}${ls.length > 3 ? '…' : ''}</span>`; }, s: a => locsDoArmazem(a.id).length },
     { t: 'Estado', h: a => a.ativo ? badge('Activo', 'b-green') : badge('Inactivo', 'b-gray'), s: a => +a.ativo },
-    { t: '', nosort: true, h: a => `<button class="btn btn-outline btn-sm" onclick="event.stopPropagation();abrirArmazemDetalhe('${a.id}')">📍 Localizações${IS_ADMIN ? ' / editar' : ''}</button>` }
+    { t: '', nosort: true, h: a => `<button class="btn btn-outline btn-sm" onclick="event.stopPropagation();abrirArmazemDetalhe('${a.id}')">📍 Localizações${IS_GESTOR ? ' / editar' : ''}</button>` }
   ], rows, { onRow: a => abrirArmazemDetalhe(a.id), empty: 'Nenhum armazém', resetShown: true });
 }
 function drawEstaleiros() {
@@ -3837,16 +3839,16 @@ function drawEstaleiros() {
     { t: 'Centro de custo', v: e => e.centro_custo_id ? ccNome(e.centro_custo_id) : '—' },
     { t: 'Armazéns', cls: 'num', v: e => D.armazens.filter(a => a.estaleiro_id === e.id && a.ativo).length },
     { t: 'Estado', h: e => e.ativo ? badge('Activo', 'b-green') : badge('Inactivo', 'b-gray') }
-  ], D.estaleiros, { onRow: IS_ADMIN ? e => openEstaleiro(e.id) : null, empty: 'Ainda não há estaleiros. Comece por criar o Estaleiro Central.' });
+  ], D.estaleiros, { onRow: IS_GESTOR ? e => openEstaleiro(e.id) : null, empty: 'Ainda não há estaleiros. Comece por criar o Estaleiro Central.' });
 }
 let EST_EDIT = null, EST_CB = null;
 function openEstaleiro(id = null, cb = null) {
-  if (!IS_ADMIN) return;
+  if (!IS_GESTOR) return;
   EST_EDIT = id; EST_CB = cb; const e = id ? M.est[id] : null;
   $('estaleiro-title').textContent = e ? '✏️ Editar estaleiro' : '🏗️ Novo estaleiro';
   $('e-nome').value = e?.nome || ''; $('e-codigo').value = e?.codigo || ''; $('e-obs').value = e?.observacoes || ''; $('e-ativo').checked = e ? e.ativo : true;
   fillCCSelect('e-cc', false, e?.centro_custo_id || ''); $('e-cc').options[0].text = '— nenhum —';
-  $('e-apagar').style.display = e ? '' : 'none'; showAlert('estaleiro-alert', '');
+  $('e-apagar').style.display = e && IS_ADMIN ? '' : 'none'; showAlert('estaleiro-alert', '');
   openModal('modal-estaleiro');
 }
 async function guardarEstaleiro() {
@@ -3889,12 +3891,12 @@ async function abrirArmazemDetalhe(id, novo = false) {
       ${a.observacoes ? `<div style="grid-column:1/-1;"><div class="k">Observações</div><div class="v">${esc(a.observacoes)}</div></div>` : ''}
     </div>
     ${novo ? `<div class="alert alert-success">Armazém criado com a localização <strong>Geral</strong>. Se tem contentores, prateleiras ou salas, crie-os agora em <strong>+ Nova localização</strong>.</div>` : ''}
-    <div class="sec-title" style="display:flex;justify-content:space-between;align-items:center;">Localizações (contentores, prateleiras…) ${IS_ADMIN ? `<button class="btn btn-primary btn-sm" onclick="novaLocalizacao('${a.id}')">+ Nova localização</button>` : ''}</div>`;
+    <div class="sec-title" style="display:flex;justify-content:space-between;align-items:center;">Localizações (contentores, prateleiras…) ${IS_GESTOR ? `<button class="btn btn-primary btn-sm" onclick="novaLocalizacao('${a.id}')">+ Nova localização</button>` : ''}</div>`;
     h += miniTable([
       { t: 'Nome', h: l => `<strong>${esc(l.nome)}</strong>${l.observacoes ? `<div class="muted">${esc(l.observacoes)}</div>` : ''}` },
       { t: 'Artigos com stock', cls: 'num', v: l => nPorLoc[l.id] || 0 },
       { t: 'Estado', h: l => l.ativo ? badge('Activa', 'b-green') : badge('Inactiva', 'b-gray') },
-      { t: '', h: l => IS_ADMIN ? `<button class="btn btn-ghost btn-sm" onclick="editarLocalizacao('${l.id}')">✏️ Editar</button>` : '' }
+      { t: '', h: l => IS_GESTOR ? `<button class="btn btn-ghost btn-sm" onclick="editarLocalizacao('${l.id}')">✏️ Editar</button>` : '' }
     ], locsDoArmazem(a.id, false));
     h += `<div class="sec-title">Histórico (${a.tipo === 'pessoa' ? 'alterações' : 'estaleiro e responsável'})</div>` + miniTable([
       { t: 'Desde', v: x => fmtDT(x.desde) }, { t: 'Estaleiro', v: x => estNome(x.estaleiro_id) }, { t: 'Responsável', v: x => x.responsavel_id ? colNome(x.responsavel_id) : '—' }, { t: 'Alterado por', v: x => x.alterado_por ? profNome(x.alterado_por) : '—' }
@@ -3904,7 +3906,7 @@ async function abrirArmazemDetalhe(id, novo = false) {
     $('gen-footer').innerHTML = `<div class="left"><button class="btn btn-outline btn-sm" onclick="closeModal('modal-gen');verStockArmazem('${a.id}')">📦 Ver stock</button>` +
       (IS_ADMIN && temStock ? `<button class="btn btn-outline btn-sm" onclick="esvaziarArmazem('${a.id}')">🧹 Esvaziar stock</button>` : '') +
       (IS_ADMIN ? `<button class="btn btn-red btn-sm" onclick="apagarArmazemTudo('${a.id}')">🗑️ Apagar armazém</button>` : '') + `</div>` +
-      (IS_ADMIN ? `<button class="btn btn-primary" onclick="openArmazem('${a.id}')">✏️ Editar${a.tipo === 'pessoa' ? '' : ' / mudar de estaleiro'}</button>` : '') + `<button class="btn btn-outline" onclick="closeModal('modal-gen')">Fechar</button>`;
+      (IS_GESTOR ? `<button class="btn btn-primary" onclick="openArmazem('${a.id}')">✏️ Editar${a.tipo === 'pessoa' ? '' : ' / mudar de estaleiro'}</button>` : '') + `<button class="btn btn-outline" onclick="closeModal('modal-gen')">Fechar</button>`;
     openModal('modal-gen');
   } catch (e) { toast(errText(e), 'err'); }
   loading(false);
@@ -3947,7 +3949,7 @@ function editarLocalizacao(id) {
   $('gen2-body').innerHTML = `<div id="loc-alert"></div><div class="form-group"><label>Nome <span class="req">*</span></label><input type="text" id="l-nome" value="${esc(l.nome)}"></div>
     <div class="form-group"><label>Observações</label><input type="text" id="l-obs" value="${esc(l.observacoes || '')}"></div>
     <div class="form-group"><label class="chk"><input type="checkbox" id="l-ativo" ${l.ativo ? 'checked' : ''}> Localização activa</label></div>`;
-  $('gen2-footer').innerHTML = `<div class="left"><button class="btn btn-red btn-sm" onclick="apagarLocalizacao('${id}')">🗑️ Apagar</button></div><button class="btn btn-outline" onclick="closeModal('modal-gen2')">Cancelar</button><button class="btn btn-primary" onclick="guardarLocalizacao('${id}')">Guardar</button>`;
+  $('gen2-footer').innerHTML = `<div class="left">${IS_ADMIN ? `<button class="btn btn-red btn-sm" onclick="apagarLocalizacao('${id}')">🗑️ Apagar</button>` : ''}</div><button class="btn btn-outline" onclick="closeModal('modal-gen2')">Cancelar</button><button class="btn btn-primary" onclick="guardarLocalizacao('${id}')">Guardar</button>`;
   openModal('modal-gen2');
 }
 async function apagarLocalizacao(id) {
@@ -3973,7 +3975,7 @@ async function guardarLocalizacao(id) {
 
 let ARM_EDIT = null;
 function openArmazem(id = null) {
-  if (!IS_ADMIN) return;
+  if (!IS_GESTOR) return;
   ARM_EDIT = id; const a = id ? M.arm[id] : null;
   $('armazem-title').textContent = a ? '✏️ Editar ' + a.codigo : '🏭 Novo armazém';
   $('m-tipo').value = a?.tipo || 'fisico'; $('m-tipo').disabled = !!a;
@@ -3988,7 +3990,7 @@ function openArmazem(id = null) {
   attachPicker($('m-resp'), () => itensColabs(), it => { if ($('m-tipo').value === 'pessoa' && (!$('m-nome').value || $('m-nome').dataset.auto)) { $('m-nome').value = it.label; $('m-nome').dataset.auto = '1'; } });
   setPicked($('m-resp'), a?.responsavel_id || null, a?.responsavel_id ? colNome(a.responsavel_id) : '');
   delete $('m-nome').dataset.auto;
-  $('m-apagar').style.display = a ? '' : 'none'; showAlert('armazem-alert', '');
+  $('m-apagar').style.display = a && IS_ADMIN ? '' : 'none'; showAlert('armazem-alert', '');
   armazemTipoMudou(true);
   openModal('modal-armazem');
 }
@@ -4053,11 +4055,12 @@ function drawFornecedores() {
     { t: 'Nome', h: f => `<strong>${esc(f.nome)}</strong>`, s: f => f.nome },
     { t: 'NIF', v: f => f.nif || '—' }, { t: 'Telefone', v: f => f.telefone || '—' }, { t: 'Email', v: f => f.email || '—' }
   ], D.fornecedores.filter(f => !q.length || q.every(w => norm(`${f.nome} ${f.nif || ''} ${f.email || ''} ${f.telefone || ''}`).includes(w))),
-  { onRow: CAN_OP ? f => openFornecedor(f.id) : null, empty: 'Nenhum fornecedor', resetShown: true });
+  { onRow: IS_GESTOR ? f => openFornecedor(f.id) : null, empty: 'Nenhum fornecedor', resetShown: true });
 }
 let FORN_EDIT = null, FORN_CB = null;
 function openFornecedor(id = null, cb = null) {
   if (!CAN_OP) return;
+  if (id && !IS_GESTOR) return; // editar fornecedores existentes é do Gestor
   FORN_EDIT = id; FORN_CB = cb; const f = id ? M.forn[id] : null;
   $('forn-title').textContent = f ? '✏️ Editar fornecedor' : '🤝 Novo fornecedor';
   $('f-nome').value = f?.nome || ''; $('f-nif').value = f?.nif || ''; $('f-tel').value = f?.telefone || ''; $('f-email').value = f?.email || '';
