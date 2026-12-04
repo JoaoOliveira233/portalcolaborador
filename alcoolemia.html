@@ -101,6 +101,8 @@
     .stat-label{font-size:12px;color:var(--gray-400);font-weight:600;text-transform:uppercase;letter-spacing:.5px;margin-top:4px;}
       #app-footer{background:var(--navy-dark);color:rgba(255,255,255,.5);text-align:center;padding:12px;font-size:12px;}
   </style>
+  <link rel="stylesheet" href="responsivo.css?v=2">
+  <script src="responsivo.js?v=2" defer></script>
 </head>
 <body>
 
@@ -146,7 +148,7 @@
           <div><div class="page-title">Dashboard</div><div class="page-subtitle">Resumo de controlos de alcoolemia</div></div>
           <button class="btn btn-outline btn-sm" onclick="renderDashboard()">↻ Actualizar</button>
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:24px;">
+        <div class="rsp-grelha" style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:24px;">
           <div class="table-card" style="padding:20px;">
             <div style="font-weight:700;color:var(--navy);font-size:15px;margin-bottom:16px;">⚠️ Top 5 — Positivos</div>
             <div id="dash-top-positivos"></div>
@@ -160,11 +162,11 @@
           <div style="font-weight:700;color:var(--navy);font-size:15px;margin-bottom:4px;">📊 Total de Testes por Centro de Custo</div>
           <div id="dash-total-label" style="font-size:13px;color:var(--gray-400);margin-bottom:16px;"></div>
           <div style="display:flex;gap:32px;align-items:center;flex-wrap:wrap;">
-            <div style="width:280px;height:280px;flex-shrink:0;"><canvas id="dash-chart-total"></canvas></div>
+            <div class="rsp-encolhe" style="width:280px;height:280px;flex-shrink:0;"><canvas id="dash-chart-total"></canvas></div>
             <div id="dash-chart-legend" style="flex:1;min-width:200px;"></div>
           </div>
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+        <div class="rsp-grelha" style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
           <div class="table-card" style="padding:24px;">
             <div style="font-weight:700;color:var(--navy);font-size:15px;margin-bottom:16px;">⚠️ Positivos por Centro de Custo</div>
             <canvas id="dash-chart-positivos" height="120"></canvas>

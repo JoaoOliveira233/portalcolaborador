@@ -53,11 +53,11 @@
 @media (max-width: 767px) {
   /* Topo compacto */
   .rsp-ativo .topbar { padding: 0 10px !important; gap: 8px !important; }
-  .rsp-ativo .topbar-logo, .rsp-ativo .topbar-sep, .rsp-ativo #topbar-user-role { display: none !important; }
+  .rsp-ativo .topbar-logo, .rsp-ativo .topbar-sep, .rsp-ativo #topbar-user-role, .rsp-ativo .topbar-role { display: none !important; }
   .rsp-ativo .topbar-title { font-size: 16px !important; margin-left: 0 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .rsp-ativo .topbar-right { gap: 6px !important; min-width: 0; flex-shrink: 0; }
   .rsp-ativo .topbar-right a, .rsp-ativo .topbar-right button { padding: 6px 10px !important; white-space: nowrap; }
-  .rsp-ativo #topbar-user-name { display: block; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rsp-ativo #topbar-user-name, .rsp-ativo .topbar-user { display: block; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px !important; }
 
   /* Conteúdo com menos margem */
   .rsp-ativo .main, .rsp-ativo .main-content { padding: 16px 12px !important; }
@@ -66,11 +66,17 @@
   .rsp-ativo .page-header .btn { flex: 1 1 auto; }
 
   /* Formulários e grelhas numa coluna */
-  .rsp-ativo .form-row, .rsp-ativo .form-row-3, .rsp-ativo .form-row-4, .rsp-ativo .grid-2 { grid-template-columns: 1fr !important; }
+  .rsp-ativo .form-row, .rsp-ativo .form-row-3, .rsp-ativo .form-row-4, .rsp-ativo .grid-2,
+  .rsp-ativo .rsp-grelha { grid-template-columns: 1fr !important; }
+  /* Caixas com largura fixa escrita no HTML (ex.: gráficos) não passam do ecrã */
+  .rsp-ativo .rsp-encolhe { max-width: 100% !important; }
 
   /* Pesquisa ocupa a largura toda */
   .rsp-ativo .table-toolbar { padding: 12px !important; }
   .rsp-ativo .search-input { min-width: 0 !important; width: 100%; flex: 1 1 100%; }
+  .rsp-ativo .table-toolbar { gap: 8px !important; }
+  .rsp-ativo .table-toolbar > select { flex: 1 1 100%; min-width: 0 !important; }
+  .rsp-ativo .table-toolbar > input[type=date] { flex: 1 1 0; min-width: 0 !important; width: auto !important; }
   .rsp-ativo th { padding: 10px 12px !important; }
   .rsp-ativo td { padding: 10px 12px !important; }
   .rsp-ativo td .btn { white-space: nowrap; }
@@ -87,7 +93,7 @@
 
 /* Telemóveis muito estreitos: esconde o nome do utilizador no topo */
 @media (max-width: 400px) {
-  .rsp-ativo #topbar-user-name { display: none !important; }
+  .rsp-ativo #topbar-user-name, .rsp-ativo .topbar-user { display: none !important; }
 }
 
 /* iPhone/iPad: letra dos campos a 16px evita o zoom automático ao tocar */
