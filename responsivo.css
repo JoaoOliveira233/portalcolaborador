@@ -76,8 +76,17 @@
   .rsp-ativo .topbar-right a, .rsp-ativo .topbar-right button { padding: 6px 10px !important; white-space: nowrap; }
   .rsp-ativo #topbar-user-name, .rsp-ativo .topbar-user { display: block; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px !important; }
 
+  .rsp-ativo .topbar > img { display: none !important; }        /* logo solto no topo (QSA) */
+  .rsp-ativo .rsp-esconde-m { display: none !important; }         /* elementos dispensáveis no telemóvel */
+
+  /* Barra de módulos do Portal (início): separadores mais compactos, desliza para o lado */
+  .rsp-ativo .portal-nav { padding: 0 6px !important; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .rsp-ativo .portal-nav::-webkit-scrollbar { display: none; }
+  .rsp-ativo .portal-nav-item { padding: 12px 11px !important; font-size: 13px !important; flex-shrink: 0; }
+  .rsp-ativo .module-card { padding: 20px !important; }
+
   /* Conteúdo com menos margem */
-  .rsp-ativo .main, .rsp-ativo .main-content { padding: 16px 12px !important; }
+  .rsp-ativo .main, .rsp-ativo .main-content, .rsp-ativo .content { padding: 16px 12px !important; }
   .rsp-ativo .page-title { font-size: 22px !important; }
   .rsp-ativo .page-header { margin-bottom: 16px !important; }
   .rsp-ativo .page-header .btn { flex: 1 1 auto; }
