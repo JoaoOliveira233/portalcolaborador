@@ -220,6 +220,7 @@
           <div class="page-subtitle">Qualidade, Segurança e Ambiente — EIP Angola</div>
         </div>
       </div>
+      <div id="aviso-copia" class="alert alert-warn" style="display:none;cursor:pointer;" onclick="navigate('utilizadores'); renderUtilizadores();"></div>
       <div id="sem-modulos" class="empty-state" style="display:none;margin-bottom:16px;"><div class="empty-icon">🔒</div>Ainda não tem acesso a nenhum módulo. Peça acesso ao administrador.</div>
       <div class="module-grid">
         <a class="module-card" href="qsa.html">
@@ -280,6 +281,22 @@
     <div class="page" id="page-utilizadores">
       <div class="page-header">
         <div><div class="page-title">Gestão de Utilizadores</div><div class="page-subtitle">Apenas administradores</div></div>
+      </div>
+      <div class="table-card" style="margin-bottom:20px;">
+        <div class="table-toolbar"><strong style="font-size:15px;color:var(--navy);">💾 Cópia de segurança</strong></div>
+        <div class="modal-body">
+          <div style="font-size:13px;color:var(--gray-600);margin-bottom:10px;line-height:1.5;">
+            O plano gratuito do Supabase não guarda cópias. Descarregue uma cópia de todos os dados do portal <strong>uma vez por semana</strong>
+            e guarde o ficheiro num local seguro (por exemplo, no seu computador e no OneDrive).<br>
+            O ficheiro tem dados pessoais (colaboradores, testes de alcoolemia…): não o envie por email nem o partilhe.
+            As fotografias não estão incluídas, só os dados.
+          </div>
+          <div id="copia-alert"></div>
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+            <button class="btn btn-primary" id="btn-copia" onclick="descarregarCopia()">📥 Descarregar cópia de segurança</button>
+            <span id="copia-info" style="font-size:13px;color:var(--gray-600);"></span>
+          </div>
+        </div>
       </div>
       <div class="table-card" style="margin-bottom:20px;">
         <div class="table-toolbar"><strong style="font-size:15px;color:var(--navy);">⏳ Pedidos Pendentes</strong></div>
@@ -618,6 +635,74 @@ async function mostrarModulosPermitidos(isAdmin) {
   });
   const aviso = document.getElementById('sem-modulos');
   if (aviso) aviso.style.display = algum ? 'none' : '';
+  atualizarInfoCopia(isAdmin);
+}
+
+// ── CÓPIA DE SEGURANÇA (só Admin global) ──
+// O servidor só responde ao Admin global (funções eip_backup_*). Guarda a data da última cópia neste browser.
+const COPIA_KEY = 'eip_ultima_copia_seguranca';
+function diasDesdeCopia() {
+  let t = 0; try { t = parseInt(localStorage.getItem(COPIA_KEY) || '0', 10) || 0; } catch (e) {}
+  return t ? Math.floor((Date.now() - t) / 86400000) : null;
+}
+function atualizarInfoCopia(isAdmin) {
+  const d = diasDesdeCopia();
+  const txt = d === null ? 'nunca neste computador' : d === 0 ? 'hoje' : d === 1 ? 'ontem' : 'há ' + d + ' dias';
+  const info = document.getElementById('copia-info');
+  if (info) info.textContent = 'Última cópia descarregada: ' + txt;
+  const av = document.getElementById('aviso-copia');
+  if (av) {
+    const mostrar = isAdmin && (d === null || d >= 7);
+    av.style.display = mostrar ? '' : 'none';
+    if (mostrar) av.textContent = '💾 Última cópia de segurança dos dados: ' + txt + '. Clique aqui para descarregar uma nova (Utilizadores → Cópia de segurança).';
+  }
+}
+async function descarregarCopia() {
+  if (currentProfile?.role !== 'admin') return;
+  const btn = document.getElementById('btn-copia');
+  const estado = (m) => { document.getElementById('copia-info').textContent = m; };
+  document.getElementById('copia-alert').innerHTML = '';
+  btn.disabled = true;
+  try {
+    estado('A preparar a lista de tabelas…');
+    const { data: tabelas, error } = await sb.rpc('eip_backup_tabelas');
+    if (error) {
+      if (error.code === 'PGRST202' || /Could not find the function/i.test(error.message || ''))
+        throw new Error('A cópia de segurança ainda não está preparada no servidor (falta correr o SQL).');
+      throw error;
+    }
+    if (!tabelas || !tabelas.length) throw new Error('O servidor não devolveu nenhuma tabela. Confirme que tem Admin global.');
+    const copia = { portal: 'EIP Angola — Portal do Colaborador', gerado_em: new Date().toISOString(),
+      gerado_por: currentUser?.email || '', contagens: {}, tabelas: {}, ficheiros: [] };
+    let total = 0;
+    for (let i = 0; i < tabelas.length; i++) {
+      const t = tabelas[i];
+      estado('A copiar ' + t + ' (' + (i + 1) + ' de ' + tabelas.length + ')…');
+      const { data, error: e2 } = await sb.rpc('eip_backup_dados', { p_tabela: t });
+      if (e2) throw e2;
+      copia.tabelas[t] = data || [];
+      copia.contagens[t] = (data || []).length;
+      total += copia.contagens[t];
+    }
+    estado('A copiar a lista de fotografias…');
+    const { data: fich, error: e3 } = await sb.rpc('eip_backup_ficheiros');
+    if (e3) throw e3;
+    copia.ficheiros = fich || [];
+    const agora = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const nome = 'EIP_Portal_copia_seguranca_' + agora.getFullYear() + '-' + pad(agora.getMonth() + 1) + '-' + pad(agora.getDate()) + '_' + pad(agora.getHours()) + pad(agora.getMinutes()) + '.json';
+    const blob = new Blob([JSON.stringify(copia)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    try { localStorage.setItem(COPIA_KEY, String(Date.now())); } catch (e) {}
+    atualizarInfoCopia(true);
+    showAlert('copia-alert', '✅ Cópia descarregada (' + nome + '): ' + tabelas.length + ' tabelas, ' + total + ' registos, ' + copia.ficheiros.length + ' fotografias listadas. Guarde o ficheiro num local seguro.', 'success');
+  } catch (e) {
+    showAlert('copia-alert', 'Não foi possível fazer a cópia: ' + msgErro(e), 'error');
+    atualizarInfoCopia(true);
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 function navigate(page) {
