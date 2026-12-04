@@ -88,8 +88,16 @@
   .rsp-ativo .rsp-encolhe { max-width: 100% !important; }
 
   /* Cartões de resumo: dois por linha */
+  .rsp-ativo .rsp-duas { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
   .rsp-ativo .dash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
   .rsp-ativo .dash-card { padding: 14px !important; }
+
+  /* Listas com título à esquerda e botões à direita: botões passam para baixo */
+  .rsp-ativo .rel-item { flex-wrap: wrap; gap: 8px; }
+
+  /* Fotografias: duas por linha */
+  .rsp-ativo .foto-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; }
+  .rsp-ativo .foto-item img { height: 110px !important; }
 
   /* Pesquisa ocupa a largura toda */
   .rsp-ativo .table-toolbar { padding: 12px !important; }

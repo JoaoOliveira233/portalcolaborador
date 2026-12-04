@@ -119,6 +119,8 @@
     .foto-upload-progress{font-size:12px;color:var(--gray-400);margin-top:8px;}
       #app-footer{background:var(--navy-dark);color:rgba(255,255,255,.5);text-align:center;padding:12px;font-size:12px;}
   </style>
+  <link rel="stylesheet" href="responsivo.css?v=5">
+  <script src="responsivo.js?v=5" defer></script>
 </head>
 <body>
 
@@ -207,7 +209,7 @@
             <div class="form-group"><label>Técnico de Qualidade e Segurança</label><input type="text" id="e-tqs" placeholder="Nome do TQS"></div>
             <div class="form-group"><label>Responsável do Dono de Obra</label><input type="text" id="e-resp-dono" placeholder="Nome do responsável"></div>
           </div>
-          <div class="form-group" style="max-width:50%;"><label>Fiscalização</label><input type="text" id="e-fiscal" placeholder="Entidade / nome da fiscalização"></div>
+          <div class="form-group rsp-encolhe" style="max-width:50%;"><label>Fiscalização</label><input type="text" id="e-fiscal" placeholder="Entidade / nome da fiscalização"></div>
         </div>
 
         <!-- MEIOS -->
@@ -269,7 +271,7 @@
             <div class="form-group"><label>Horas Homem Trabalhadas (este mês)</label><input type="number" id="e-horas" min="0" step="0.5" value="0" oninput="calcIndicadores()"></div>
             <div class="form-group"><label>Dias perdidos (calculado)</label><input type="text" id="e-dias" disabled style="background:var(--gray-50);"></div>
           </div>
-          <div id="indicadores-area" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:4px;"></div>
+          <div id="indicadores-area" class="rsp-duas" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:4px;"></div>
           <div style="font-size:11px;color:var(--gray-400);margin-top:10px;">* TF100 e TG100 são calculados com valores acumulados desde o início da obra.</div>
         </div>
 
@@ -322,19 +324,19 @@
           </div>
         </div>
         <div id="graficos-area" style="display:none;">
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
+          <div class="rsp-grelha" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
             <div class="card"><div class="card-title">🧪 Alcoolemia — Total de Testes</div><div class="chart-container"><canvas id="g-alc-total"></canvas></div></div>
             <div class="card"><div class="card-title">🧪 Alcoolemia — Positivos / Críticos</div><div class="chart-container"><canvas id="g-alc-pc"></canvas></div></div>
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
+          <div class="rsp-grelha" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
             <div class="card"><div class="card-title">⚠️ Acidentes e Incidentes / Near Miss</div><div class="chart-container"><canvas id="g-acid"></canvas></div></div>
             <div class="card"><div class="card-title">📈 Taxa de Frequência (TF100)</div><div class="chart-container"><canvas id="g-tf"></canvas></div></div>
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
+          <div class="rsp-grelha" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
             <div class="card"><div class="card-title">👷 Meios Humanos</div><div class="chart-container"><canvas id="g-hum"></canvas></div></div>
             <div class="card"><div class="card-title">🚗 Meios Mecânicos</div><div class="chart-container"><canvas id="g-mec"></canvas></div></div>
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+          <div class="rsp-grelha" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
             <div class="card"><div class="card-title">📉 Taxa de Gravidade (TG100) Acumulada</div><div class="chart-container"><canvas id="g-tg"></canvas></div></div>
             <div class="card"><div class="card-title">🔔 Taxa de Incidentes / Quase-Acidentes</div><div class="chart-container"><canvas id="g-nm"></canvas></div></div>
           </div>
