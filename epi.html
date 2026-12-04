@@ -827,7 +827,7 @@ async function doRegister() {
 }
 
 async function doLogout() {
-  await sb.auth.signOut();
+  await sb.auth.signOut({ scope: 'local' });
   currentUser = null;
   currentProfile = null;
   document.getElementById('login-screen').style.display = 'flex';
@@ -851,13 +851,13 @@ async function loadProfile() {
 
     if (error) {
       showAlert('login-alert', msgErro(error), 'error');
-      await sb.auth.signOut();
+      await sb.auth.signOut({ scope: 'local' });
       return;
     }
 
     if (!data) {
       showAlert('login-alert', 'Perfil nao encontrado. Contacte o administrador.', 'error');
-      await sb.auth.signOut();
+      await sb.auth.signOut({ scope: 'local' });
       return;
     }
 
@@ -867,18 +867,18 @@ async function loadProfile() {
       document.getElementById('login-screen').style.display = 'flex';
       document.getElementById('app-screen').style.display = 'none';
       showAlert('login-alert', 'Conta aguarda aprovacao do administrador.', 'warn');
-      await sb.auth.signOut();
+      await sb.auth.signOut({ scope: 'local' });
       return;
     }
 
     // Permissão neste módulo (tabela acessos, decidida no servidor)
     const { data: nivel, error: nivelErr } = await sb.rpc('eip_nivel', { p_modulo: 'epi' });
-    if (nivelErr) { showAlert('login-alert', 'Erro ao verificar permissões: ' + msgErro(nivelErr), 'error'); await sb.auth.signOut(); return; }
+    if (nivelErr) { showAlert('login-alert', 'Erro ao verificar permissões: ' + msgErro(nivelErr), 'error'); await sb.auth.signOut({ scope: 'local' }); return; }
     if (!nivel || nivel === 'sem_acesso') {
       document.getElementById('login-screen').style.display = 'flex';
       document.getElementById('app-screen').style.display = 'none';
       showAlert('login-alert', 'Não tem acesso à Gestão de EPI. Peça acesso ao administrador.', 'warn');
-      await sb.auth.signOut();
+      await sb.auth.signOut({ scope: 'local' });
       return;
     }
     NIVEL = nivel;
@@ -906,7 +906,7 @@ async function loadProfile() {
 
   } catch(e) {
     showAlert('login-alert', msgErro(e), 'error');
-    await sb.auth.signOut();
+    await sb.auth.signOut({ scope: 'local' });
   }
 }
 

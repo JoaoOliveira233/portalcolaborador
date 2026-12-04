@@ -471,11 +471,11 @@ async function loadProfile() {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) { showLogin(); return; }
   const { data: p } = await sb.from('profiles').select('*').eq('id', user.id).single();
-  if (!p || !p.ativo) { await sb.auth.signOut(); showLogin(); return; }
+  if (!p || !p.ativo) { await sb.auth.signOut({ scope: 'local' }); showLogin(); return; }
   // Permissão neste módulo (tabela acessos, decidida no servidor)
   const { data: nivel, error: nivelErr } = await sb.rpc('eip_nivel', { p_modulo: 'alcoolemia' });
   if (nivelErr || !nivel || nivel === 'sem_acesso') {
-    await sb.auth.signOut(); showLogin();
+    await sb.auth.signOut({ scope: 'local' }); showLogin();
     const err = document.getElementById('login-error');
     err.textContent = nivelErr ? 'Erro ao verificar permissões: ' + msgErro(nivelErr) : 'Não tem acesso ao Controlo de Alcoolemia. Peça acesso ao administrador.';
     err.style.display = 'block';
@@ -500,7 +500,7 @@ function showLogin() {
   document.getElementById('app-screen').style.display = 'none';
 }
 
-async function doLogout() { await sb.auth.signOut(); showLogin(); }
+async function doLogout() { await sb.auth.signOut({ scope: 'local' }); showLogin(); }
 
 async function loadAll() {
   const [{ data: colabs }, { data: centros }, { data: registos }] = await Promise.all([

@@ -887,12 +887,12 @@ async function loadProfile() {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) { showLogin(); return; }
   const { data: p } = await sb.from('profiles').select('*').eq('id', user.id).single();
-  if (!p || !p.ativo) { await sb.auth.signOut(); showLogin(); return; }
+  if (!p || !p.ativo) { await sb.auth.signOut({ scope: 'local' }); showLogin(); return; }
 
   // Permissão neste módulo (tabela acessos, decidida no servidor)
   const { data: nivel, error: nivelErr } = await sb.rpc('eip_nivel', { p_modulo: 'oficina' });
   if (nivelErr || !nivel || nivel === 'sem_acesso') {
-    await sb.auth.signOut();
+    await sb.auth.signOut({ scope: 'local' });
     document.getElementById('login-error').textContent = nivelErr ? 'Erro ao verificar permissões: ' + msgErro(nivelErr) : 'Não tem acesso ao Portal Oficina. Peça acesso ao administrador.';
     document.getElementById('login-error').style.display = 'block';
     return;
@@ -923,7 +923,7 @@ function showLogin() {
 }
 
 async function doLogout() {
-  await sb.auth.signOut();
+  await sb.auth.signOut({ scope: 'local' });
   showLogin();
 }
 

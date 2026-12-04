@@ -128,7 +128,7 @@ async function showApp() {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return;
   const { data: p } = await sb.from('profiles').select('nome,role,ativo').eq('id', user.id).single();
-  if (!p || !p.ativo) { await sb.auth.signOut(); return; }
+  if (!p || !p.ativo) { await sb.auth.signOut({ scope: 'local' }); return; }
   document.getElementById('topbar-user').textContent = p.nome || user.email;
   // Só mostra os cartões dos módulos a que a pessoa tem acesso (cada módulo volta a verificar no servidor)
   const PAG = { 'epi.html': 'epi', 'epc.html': 'epc', 'alcoolemia.html': 'alcoolemia', 'relatorio-mensal.html': 'relatorio' };
@@ -149,7 +149,7 @@ async function showApp() {
 }
 
 async function doLogout() {
-  await sb.auth.signOut();
+  await sb.auth.signOut({ scope: 'local' });
   document.getElementById('app-screen').style.display = 'none';
   document.getElementById('login-screen').style.display = 'flex';
 }

@@ -568,7 +568,7 @@ async function doRegister() {
 }
 
 async function doLogout() {
-  await sb.auth.signOut();
+  await sb.auth.signOut({ scope: 'local' });
   currentUser = null; currentProfile = null;
   document.getElementById('login-screen').style.display = 'flex';
   document.getElementById('app-screen').style.display = 'none';
@@ -577,10 +577,10 @@ async function doLogout() {
 async function loadProfile() {
   try {
     const { data, error } = await sb.from('profiles').select('*').eq('id', currentUser.id).single();
-    if (error || !data) { showAlert('login-alert', 'Erro ao carregar perfil.', 'error'); await sb.auth.signOut(); return; }
+    if (error || !data) { showAlert('login-alert', 'Erro ao carregar perfil.', 'error'); await sb.auth.signOut({ scope: 'local' }); return; }
     if (!data.ativo && data.role !== 'admin') {
       showAlert('login-alert', 'Conta aguarda aprovacao.', 'warn');
-      await sb.auth.signOut(); return;
+      await sb.auth.signOut({ scope: 'local' }); return;
     }
     currentProfile = data;
     document.getElementById('login-screen').style.display = 'none';

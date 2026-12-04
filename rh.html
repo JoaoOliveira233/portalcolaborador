@@ -255,7 +255,7 @@ async function doLogin() {
 }
 
 async function doLogout() {
-  await sb.auth.signOut();
+  await sb.auth.signOut({ scope: 'local' });
   currentUser = null; currentProfile = null;
   document.getElementById('login-screen').style.display = 'flex';
   document.getElementById('app-screen').style.display = 'none';
@@ -263,12 +263,12 @@ async function doLogout() {
 
 async function loadProfile() {
   const { data, error } = await sb.from('profiles').select('*').eq('id', currentUser.id).single();
-  if (error || !data) { showAlert('login-alert', 'Erro ao carregar perfil.', 'error'); await sb.auth.signOut(); return; }
-  if (!data.ativo) { showAlert('login-alert', 'Conta aguarda aprovação.', 'warn'); await sb.auth.signOut(); return; }
+  if (error || !data) { showAlert('login-alert', 'Erro ao carregar perfil.', 'error'); await sb.auth.signOut({ scope: 'local' }); return; }
+  if (!data.ativo) { showAlert('login-alert', 'Conta aguarda aprovação.', 'warn'); await sb.auth.signOut({ scope: 'local' }); return; }
   // Permissão neste módulo (tabela acessos, decidida no servidor)
   const { data: nivel, error: nivelErr } = await sb.rpc('eip_nivel', { p_modulo: 'rh' });
-  if (nivelErr) { showAlert('login-alert', 'Erro ao verificar permissões: ' + msgErro(nivelErr), 'error'); await sb.auth.signOut(); return; }
-  if (!nivel || nivel === 'sem_acesso') { showAlert('login-alert', 'Não tem acesso ao Portal RH. Peça acesso ao administrador.', 'warn'); await sb.auth.signOut(); return; }
+  if (nivelErr) { showAlert('login-alert', 'Erro ao verificar permissões: ' + msgErro(nivelErr), 'error'); await sb.auth.signOut({ scope: 'local' }); return; }
+  if (!nivel || nivel === 'sem_acesso') { showAlert('login-alert', 'Não tem acesso ao Portal RH. Peça acesso ao administrador.', 'warn'); await sb.auth.signOut({ scope: 'local' }); return; }
   NIVEL = nivel;
   currentProfile = data;
   document.getElementById('login-screen').style.display = 'none';

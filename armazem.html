@@ -1062,16 +1062,16 @@ async function doLogin() {
   loading(false);
 }
 async function doLogout() {
-  await sb.auth.signOut();
+  await sb.auth.signOut({ scope: 'local' });
   location.reload();
 }
 async function loadProfile() {
   const { data, error } = await sb.from('profiles').select('*').eq('id', currentUser.id).single();
-  if (error || !data) { showAlert('login-alert', 'Erro ao carregar o perfil.'); await sb.auth.signOut(); return; }
-  if (!data.ativo && data.role !== 'admin') { showAlert('login-alert', 'Conta a aguardar aprovação.', 'warn'); await sb.auth.signOut(); return; }
+  if (error || !data) { showAlert('login-alert', 'Erro ao carregar o perfil.'); await sb.auth.signOut({ scope: 'local' }); return; }
+  if (!data.ativo && data.role !== 'admin') { showAlert('login-alert', 'Conta a aguardar aprovação.', 'warn'); await sb.auth.signOut({ scope: 'local' }); return; }
   ME = data;
   NIVEL = await rpc('arm_nivel', {});
-  if (NIVEL === 'sem_acesso') { showAlert('login-alert', 'Não tem acesso ao Portal Armazém. Peça acesso ao administrador.', 'warn'); await sb.auth.signOut(); return; }
+  if (NIVEL === 'sem_acesso') { showAlert('login-alert', 'Não tem acesso ao Portal Armazém. Peça acesso ao administrador.', 'warn'); await sb.auth.signOut({ scope: 'local' }); return; }
   // Consulta < Operador (cria/requisita/expede) < Gestor (aprova, configura, edita) < Admin (+ apagar/anular)
   IS_ADMIN = NIVEL === 'admin'; IS_GESTOR = IS_ADMIN || NIVEL === 'gestor'; CAN_OP = IS_GESTOR || NIVEL === 'operador';
   $('login-screen').style.display = 'none'; $('app-screen').style.display = 'flex';
