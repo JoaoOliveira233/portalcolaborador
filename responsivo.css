@@ -1,0 +1,96 @@
+/* =====================================================================
+   Portal do Colaborador EIP Angola — adaptação a telemóvel e tablet
+   Ficheiro partilhado: incluir DEPOIS do <style> de cada página.
+     <link rel="stylesheet" href="responsivo.css?v=1">
+     <script src="responsivo.js?v=1" defer></script>
+   Até 1024px (telemóvel e tablet ao alto): barra lateral vira menu ☰.
+   Até 767px (telemóvel): topo compacto, formulários numa coluna.
+   ===================================================================== */
+
+/* Botão ☰ (criado pelo responsivo.js) — escondido em computador */
+.rsp-burger {
+  display: none; align-items: center; justify-content: center;
+  width: 40px; height: 40px; margin-left: -6px; flex-shrink: 0;
+  background: none; border: none; border-radius: 8px;
+  color: #fff; font-size: 24px; line-height: 1; cursor: pointer;
+}
+.rsp-burger:hover { background: rgba(255,255,255,.1); }
+.rsp-veu { display: none; }
+
+/* ---------- TELEMÓVEL + TABLET AO ALTO (≤ 1024px) ---------- */
+@media (max-width: 1024px) {
+  .rsp-burger { display: inline-flex; }
+
+  /* Barra lateral passa a gaveta deslizante */
+  .rsp-ativo .sidebar {
+    position: fixed !important; left: 0 !important; bottom: 0;
+    top: var(--rsp-topo, 56px) !important;
+    width: 260px !important; max-width: 82vw; min-height: 0 !important; height: auto !important;
+    z-index: 300; overflow-y: auto;
+    transform: translateX(-105%); transition: transform .22s ease, box-shadow .22s;
+    box-shadow: none;
+  }
+  .rsp-ativo .sidebar.rsp-aberta { transform: none; box-shadow: 4px 0 24px rgba(0,0,0,.25); }
+
+  /* Véu escuro por trás do menu (toque fora fecha) */
+  .rsp-veu {
+    display: block; position: fixed; left: 0; right: 0; bottom: 0;
+    top: var(--rsp-topo, 56px); z-index: 299;
+    background: rgba(0,0,0,.4); opacity: 0; pointer-events: none;
+    transition: opacity .22s;
+  }
+  .rsp-veu.rsp-aberta { opacity: 1; pointer-events: auto; }
+
+  /* Sem scroll "preso" dentro de caixas: a página faz scroll normal */
+  .rsp-ativo .app-body, .rsp-ativo .layout { overflow: visible !important; }
+  .rsp-ativo .main, .rsp-ativo .main-content { min-width: 0; overflow: visible !important; }
+
+  /* Tabelas: scroll horizontal suave dentro da caixa */
+  .table-wrap { -webkit-overflow-scrolling: touch; }
+}
+
+/* ---------- TELEMÓVEL (≤ 767px) ---------- */
+@media (max-width: 767px) {
+  /* Topo compacto */
+  .rsp-ativo .topbar { padding: 0 10px !important; gap: 8px !important; }
+  .rsp-ativo .topbar-logo, .rsp-ativo .topbar-sep, .rsp-ativo #topbar-user-role { display: none !important; }
+  .rsp-ativo .topbar-title { font-size: 16px !important; margin-left: 0 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .rsp-ativo .topbar-right { gap: 6px !important; min-width: 0; flex-shrink: 0; }
+  .rsp-ativo .topbar-right a, .rsp-ativo .topbar-right button { padding: 6px 10px !important; white-space: nowrap; }
+  .rsp-ativo #topbar-user-name { display: block; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* Conteúdo com menos margem */
+  .rsp-ativo .main, .rsp-ativo .main-content { padding: 16px 12px !important; }
+  .rsp-ativo .page-title { font-size: 22px !important; }
+  .rsp-ativo .page-header { margin-bottom: 16px !important; }
+  .rsp-ativo .page-header .btn { flex: 1 1 auto; }
+
+  /* Formulários e grelhas numa coluna */
+  .rsp-ativo .form-row, .rsp-ativo .form-row-3, .rsp-ativo .form-row-4, .rsp-ativo .grid-2 { grid-template-columns: 1fr !important; }
+
+  /* Pesquisa ocupa a largura toda */
+  .rsp-ativo .table-toolbar { padding: 12px !important; }
+  .rsp-ativo .search-input { min-width: 0 !important; width: 100%; flex: 1 1 100%; }
+  .rsp-ativo th { padding: 10px 12px !important; }
+  .rsp-ativo td { padding: 10px 12px !important; }
+  .rsp-ativo td .btn { white-space: nowrap; }
+
+  /* Janelas (modais) a ocupar quase o ecrã todo */
+  .rsp-ativo .modal-overlay { padding: 8px !important; }
+  .rsp-ativo .modal-overlay .modal { max-width: 100% !important; width: 100% !important; max-height: 94vh !important; }
+  .rsp-ativo .modal-header, .rsp-ativo .modal-body { padding-left: 16px !important; padding-right: 16px !important; }
+  .rsp-ativo .modal-footer { padding: 12px 16px !important; flex-wrap: wrap; }
+
+  /* Ecrã de login */
+  .rsp-ativo .login-card { padding: 28px 20px !important; }
+}
+
+/* Telemóveis muito estreitos: esconde o nome do utilizador no topo */
+@media (max-width: 400px) {
+  .rsp-ativo #topbar-user-name { display: none !important; }
+}
+
+/* iPhone/iPad: letra dos campos a 16px evita o zoom automático ao tocar */
+@media (max-width: 1024px) and (pointer: coarse) {
+  .rsp-ativo input, .rsp-ativo select, .rsp-ativo textarea { font-size: 16px !important; }
+}
