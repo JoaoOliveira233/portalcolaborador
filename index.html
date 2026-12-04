@@ -285,12 +285,6 @@
       <div class="table-card" style="margin-bottom:20px;">
         <div class="table-toolbar"><strong style="font-size:15px;color:var(--navy);">💾 Cópia de segurança</strong></div>
         <div class="modal-body">
-          <div style="font-size:13px;color:var(--gray-600);margin-bottom:10px;line-height:1.5;">
-            O plano gratuito do Supabase não guarda cópias. Descarregue uma cópia de todos os dados do portal <strong>uma vez por semana</strong>
-            e guarde o ficheiro num local seguro (por exemplo, no seu computador e no OneDrive).<br>
-            O ficheiro tem dados pessoais (colaboradores, testes de alcoolemia…): não o envie por email nem o partilhe.
-            As fotografias não estão incluídas, só os dados.
-          </div>
           <div id="copia-alert"></div>
           <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
             <button class="btn btn-primary" id="btn-copia" onclick="descarregarCopia()">📥 Descarregar cópia de segurança</button>
@@ -697,7 +691,7 @@ async function descarregarCopia() {
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
     try { localStorage.setItem(COPIA_KEY, String(Date.now())); } catch (e) {}
     atualizarInfoCopia(true);
-    showAlert('copia-alert', '✅ Cópia descarregada (' + nome + '): ' + tabelas.length + ' tabelas, ' + total + ' registos, ' + copia.ficheiros.length + ' fotografias listadas. Guarde o ficheiro num local seguro.', 'success');
+    showAlert('copia-alert', '✅ Cópia descarregada: ' + tabelas.length + ' tabelas, ' + total + ' registos.', 'success');
   } catch (e) {
     showAlert('copia-alert', 'Não foi possível fazer a cópia: ' + msgErro(e), 'error');
     atualizarInfoCopia(true);
