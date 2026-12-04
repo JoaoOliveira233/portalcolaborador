@@ -318,6 +318,7 @@
               <th>RH</th>
               <th>Armazém</th>
               <th class="sortable" onclick="sortTable('users-body',10,'date')">Desde</th>
+              <th class="sortable" onclick="sortTable('users-body',11,'datahora')" title="Última vez que usou o portal (hora de Angola)">Último acesso</th>
               <th>Ações</th>
             </tr></thead>
             <tbody id="users-body"></tbody>
@@ -789,6 +790,18 @@ async function deleteColab(id, nome) {
 }
 
 // ── UTILIZADORES ──
+let ULTIMOS_ACESSOS = null;
+function celulaUltimoAcesso(id) {
+  if (!ULTIMOS_ACESSOS) return '<span style="color:var(--gray-400);">—</span>';
+  const r = ULTIMOS_ACESSOS[id] || {};
+  // o mais recente entre a última utilização registada e o último login
+  const t = [r.visto_em, r.ultimo_login].filter(Boolean).map(x => new Date(x)).sort((a, b) => b - a)[0];
+  if (!t || isNaN(t)) return '<span style="color:var(--gray-400);">Nunca</span>';
+  const p = Object.fromEntries(new Intl.DateTimeFormat('pt-PT', { timeZone: 'Africa/Luanda', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
+    .formatToParts(t).map(x => [x.type, x.value]));
+  const agora = Date.now() - t.getTime() < 5 * 60000;
+  return `<strong>${p.day}/${p.month}/${p.year}</strong> ${p.hour}:${p.minute}` + (agora ? ' <span style="color:var(--success);font-weight:600;">● agora</span>' : '');
+}
 async function renderUtilizadores() {
   const { data: users } = await sbFetchAll(() => sb.from('profiles').select('*').order('created_at'));
   const pending = (users || []).filter(u => u.role === 'pendente' || !u.ativo);
@@ -813,6 +826,12 @@ async function renderUtilizadores() {
 
   const body = document.getElementById('users-body');
   const activeUsers = (users || []).filter(u => u.ativo && u.role !== 'pendente');
+  // Último acesso de cada utilizador (só o Admin global recebe resposta do servidor)
+  ULTIMOS_ACESSOS = null;
+  try {
+    const { data: ua, error: uaErr } = await sb.rpc('eip_ultimos_acessos');
+    if (!uaErr) { ULTIMOS_ACESSOS = {}; (ua || []).forEach(r => { ULTIMOS_ACESSOS[r.profile_id] = r; }); }
+  } catch (e) { ULTIMOS_ACESSOS = null; }
   // Permissões por módulo (tabela acessos) — se a tabela não existir, mostra "—"
   let acessos = null;
   try {
@@ -850,6 +869,7 @@ async function renderUtilizadores() {
       <td>${selColab(u)}</td>
       ${MODULOS.map(m => `<td>${selNivel(u, m)}</td>`).join('')}
       <td style="font-size:13px;color:var(--gray-400);">${u.created_at?.slice(0,10) || ''}</td>
+      <td style="font-size:13px;white-space:nowrap;">${celulaUltimoAcesso(u.id)}</td>
       <td style="display:flex;gap:6px;">${u.id !== currentUser.id ? `
         <button class="btn btn-outline btn-sm" onclick="openAdminPw(${jsArg(u.id)},${jsArg(u.nome||u.email)},${jsArg(u.email)})">🔑</button>
         <button class="btn btn-danger btn-sm" onclick="removeUser(${jsArg(u.id)})">Remover</button>
@@ -940,6 +960,10 @@ function sortTable(tbodyId, colIndex, type) {
     const bVal = b.cells[colIndex]?.textContent.trim() || '';
     if (type === 'num') { const aN = parseFloat(aVal.replace(/[^0-9.]/g,''))||0; const bN = parseFloat(bVal.replace(/[^0-9.]/g,''))||0; return asc ? aN-bN : bN-aN; }
     if (type === 'date') { return asc ? new Date(aVal)-new Date(bVal) : new Date(bVal)-new Date(aVal); }
+    if (type === 'datahora') {
+      const t = v => { const m = v.match(/(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})/); return m ? Date.UTC(+m[3], +m[2] - 1, +m[1], +m[4], +m[5]) : 0; };
+      return asc ? t(aVal) - t(bVal) : t(bVal) - t(aVal);
+    }
     return asc ? aVal.localeCompare(bVal,'pt') : bVal.localeCompare(aVal,'pt');
   });
   rows.forEach(r => tbody.appendChild(r));

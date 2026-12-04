@@ -53,7 +53,24 @@
   ['click', 'keydown', 'touchstart', 'scroll', 'mousemove', 'wheel'].forEach(ev =>
     window.addEventListener(ev, () => { if (!aTerminar && !(temSessao() && expirou())) marcar(false); }, { passive: true, capture: true }));
 
-  // 4. Aviso depois de a sessão ter terminado
+  // 4. Registar no servidor a última vez que a pessoa usou o portal (para o Admin ver em Utilizadores).
+  //    No máximo uma vez a cada 2 minutos, partilhado entre separadores, e só se houve atividade.
+  const PING = 'eip_ultimo_registo_atividade';
+  async function registarAtividade() {
+    try {
+      if (aTerminar || !temSessao() || expirou()) return;
+      if (typeof sb === 'undefined' || !sb || typeof sb.rpc !== 'function') return;
+      const ultimoPing = parseInt(localStorage.getItem(PING) || '0', 10) || 0;
+      if (Date.now() - ultimoPing < 120000) return;
+      if (ultimoPing && ultima() <= ultimoPing) return; // sem atividade desde o último registo
+      localStorage.setItem(PING, String(Date.now()));
+      await sb.rpc('eip_registar_atividade'); // se ainda não existir no servidor, não faz mal
+    } catch (e) {}
+  }
+  setTimeout(registarAtividade, 4000);
+  setInterval(registarAtividade, 60000);
+
+  // 5. Aviso depois de a sessão ter terminado
   function mostrarAviso() {
     let flag = null; try { flag = sessionStorage.getItem(AVISO); } catch (e) {}
     if (!flag) return;
