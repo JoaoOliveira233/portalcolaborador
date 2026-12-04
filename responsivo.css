@@ -45,6 +45,21 @@
   .rsp-ativo .app-body, .rsp-ativo .layout { overflow: visible !important; }
   .rsp-ativo .main, .rsp-ativo .main-content { min-width: 0; overflow: visible !important; }
 
+  /* Janelas (pop-ups): é o fundo escuro que faz scroll, não a caixa.
+     Assim o scroll funciona com o dedo em qualquer ponto e o fundo da
+     janela (botões Guardar/Fechar) nunca fica escondido pela barra do browser. */
+  .rsp-ativo .modal-overlay.open {
+    align-items: flex-start !important;
+    overflow-y: auto !important; overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .rsp-ativo .modal-overlay > .modal {
+    max-height: none !important; overflow: visible !important;
+    margin-top: auto; margin-bottom: auto; flex-shrink: 0;
+  }
+  /* Página de trás fica parada enquanto a janela está aberta */
+  html.rsp-bloqueado, html.rsp-bloqueado body { overflow: hidden !important; }
+
   /* Tabelas: scroll horizontal suave dentro da caixa */
   .table-wrap { -webkit-overflow-scrolling: touch; }
 }
@@ -88,7 +103,7 @@
 
   /* Janelas (modais) a ocupar quase o ecrã todo */
   .rsp-ativo .modal-overlay { padding: 8px !important; }
-  .rsp-ativo .modal-overlay .modal { max-width: 100% !important; width: 100% !important; max-height: 94vh !important; }
+  .rsp-ativo .modal-overlay .modal { max-width: 100% !important; width: 100% !important; }
   .rsp-ativo .modal-header, .rsp-ativo .modal-body { padding-left: 16px !important; padding-right: 16px !important; }
   .rsp-ativo .modal-footer { padding: 12px 16px !important; flex-wrap: wrap; }
 

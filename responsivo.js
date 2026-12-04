@@ -28,8 +28,8 @@
       document.documentElement.style.setProperty('--rsp-topo', fundo + 'px');
     }
     function fechar() {
-      sb.classList.remove('rsp-aberta');
-      veu.classList.remove('rsp-aberta');
+      if (sb.classList.contains('rsp-aberta')) sb.classList.remove('rsp-aberta');
+      if (veu.classList.contains('rsp-aberta')) veu.classList.remove('rsp-aberta');
     }
     function alternar() {
       acertarTopo();
@@ -50,6 +50,18 @@
       if (window.innerWidth > 1024) fechar();
     });
     acertarTopo();
+
+    // Enquanto houver uma janela (pop-up) aberta, a página de trás não faz scroll
+    var html = document.documentElement;
+    function verJanelas() {
+      var aberta = !!document.querySelector('.modal-overlay.open');
+      var bloquear = aberta && window.innerWidth <= 1024;
+      // Só mexe nas classes quando há mudança (evita ciclos com o observador)
+      if (html.classList.contains('rsp-bloqueado') !== bloquear) html.classList.toggle('rsp-bloqueado', bloquear);
+      if (aberta && sb.classList.contains('rsp-aberta')) fechar();
+    }
+    new MutationObserver(verJanelas).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    window.addEventListener('resize', verJanelas);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar);
   else iniciar();
