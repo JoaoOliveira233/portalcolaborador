@@ -9,6 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.3/dist/umd/supabase.js" integrity="sha384-AnCI38wV8hkSj/zxgOGEnguju+XVURiaGOU45+JaV3tlv/+WRp60wmeECvwdMBRW" crossorigin="anonymous"></script>
   <script src="sessao.js"></script>
+  <script src="erros.js"></script>
   <style>
     :root {
       --navy: #1b2a4a; --navy-dark: #111d33; --red: #c8102e;
@@ -249,7 +250,7 @@ async function doLogin() {
   const pw = document.getElementById('login-password').value;
   if (!email || !pw) return showAlert('login-alert', 'Preencha email e password.', 'error');
   const { data, error } = await sb.auth.signInWithPassword({ email, password: pw });
-  if (error) return showAlert('login-alert', error.message, 'error');
+  if (error) return showAlert('login-alert', msgErro(error), 'error');
   if (data?.user) { currentUser = data.user; await loadProfile(); }
 }
 
@@ -266,7 +267,7 @@ async function loadProfile() {
   if (!data.ativo) { showAlert('login-alert', 'Conta aguarda aprovação.', 'warn'); await sb.auth.signOut(); return; }
   // Permissão neste módulo (tabela acessos, decidida no servidor)
   const { data: nivel, error: nivelErr } = await sb.rpc('eip_nivel', { p_modulo: 'rh' });
-  if (nivelErr) { showAlert('login-alert', 'Erro ao verificar permissões: ' + nivelErr.message, 'error'); await sb.auth.signOut(); return; }
+  if (nivelErr) { showAlert('login-alert', 'Erro ao verificar permissões: ' + msgErro(nivelErr), 'error'); await sb.auth.signOut(); return; }
   if (!nivel || nivel === 'sem_acesso') { showAlert('login-alert', 'Não tem acesso ao Portal RH. Peça acesso ao administrador.', 'warn'); await sb.auth.signOut(); return; }
   NIVEL = nivel;
   currentProfile = data;
@@ -349,7 +350,7 @@ async function saveColab() {
   let error;
   if (editingColabId) { ({ error } = await sb.from('colaboradores').update(payload).eq('id', editingColabId)); }
   else { ({ error } = await sb.from('colaboradores').insert(payload)); }
-  if (error) return showAlert('colab-alert', error.message, 'error');
+  if (error) return showAlert('colab-alert', msgErro(error), 'error');
   closeModal('modal-colab');
   await loadColabs();
 }
@@ -359,7 +360,7 @@ async function deleteColab() {
   const c = allColabs.find(x => x.id === editingColabId);
   if (!confirm('Apagar o colaborador "' + c?.nome + '"?')) return;
   const { error } = await sb.from('colaboradores').delete().eq('id', editingColabId);
-  if (error) return showAlert('colab-alert', 'Erro: ' + error.message, 'error');
+  if (error) return showAlert('colab-alert', msgErro(error), 'error');
   closeModal('modal-colab');
   await loadColabs();
 }

@@ -9,6 +9,7 @@
   <title>Controlo de Alcoolemia — Portal QSA</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.3/dist/umd/supabase.js" integrity="sha384-AnCI38wV8hkSj/zxgOGEnguju+XVURiaGOU45+JaV3tlv/+WRp60wmeECvwdMBRW" crossorigin="anonymous"></script>
   <script src="sessao.js"></script>
+  <script src="erros.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" integrity="sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk" crossorigin="anonymous"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" integrity="sha384-fCAW/rDWORTbQXSiB7mOg0QtQ5c+r0f544y6XoKjuVva0nMBlCpNUjiFeG5iMdS3" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js" integrity="sha384-FcQlsUOd0TJjROrBxhJdUhXTUgNJQxTMcxZe6nHbaEfFL1zjQ+bq/uRoBQxb0KMo" crossorigin="anonymous"></script>
@@ -454,7 +455,7 @@ async function doLogin() {
   const err = document.getElementById('login-error');
   err.style.display = 'none';
   const { error } = await sb.auth.signInWithPassword({ email, password: pass });
-  if (error) { err.textContent = 'Email ou password incorrectos.'; err.style.display = 'block'; return; }
+  if (error) { err.textContent = msgErro(error); err.style.display = 'block'; return; }
   await loadProfile();
 }
 
@@ -476,7 +477,7 @@ async function loadProfile() {
   if (nivelErr || !nivel || nivel === 'sem_acesso') {
     await sb.auth.signOut(); showLogin();
     const err = document.getElementById('login-error');
-    err.textContent = nivelErr ? 'Erro ao verificar permissões: ' + nivelErr.message : 'Não tem acesso ao Controlo de Alcoolemia. Peça acesso ao administrador.';
+    err.textContent = nivelErr ? 'Erro ao verificar permissões: ' + msgErro(nivelErr) : 'Não tem acesso ao Controlo de Alcoolemia. Peça acesso ao administrador.';
     err.style.display = 'block';
     return;
   }
@@ -665,14 +666,14 @@ async function guardarTeste() {
     p_colaborador_id: colabId, p_centro_custo_id: centroId, p_teste1: t1, p_teste2: t2,
     p_medida: medida, p_data: payload.data
   });
-  if (rpcErr && !funcaoEmFalta(rpcErr)) return showAlert('reg-alert', rpcErr.message, 'error');
+  if (rpcErr && !funcaoEmFalta(rpcErr)) return showAlert('reg-alert', msgErro(rpcErr), 'error');
   if (rpcErr) {
     // Função ainda não existe no servidor: método antigo
     ({ data: saved, error } = await sb.from('alcoolemia').insert(payload).select(SEL).single());
   } else {
     ({ data: saved, error } = await sb.from('alcoolemia').select(SEL).eq('id', novoId).single());
   }
-  if (error) return showAlert('reg-alert', error.message, 'error');
+  if (error) return showAlert('reg-alert', msgErro(error), 'error');
   _lastRegisto = saved;
   allRegistos.unshift(saved);
   const badges = { negativo: '✅', positivo: '⚠️', critico: '🔴' };
@@ -903,7 +904,7 @@ async function saveCentro() {
   let error;
   if (id) { ({ error } = await sb.from('centros_custo').update(payload).eq('id', id)); }
   else { ({ error } = await sb.from('centros_custo').insert(payload)); }
-  if (error) return showAlert('centro-alert', error.message, 'error');
+  if (error) return showAlert('centro-alert', msgErro(error), 'error');
   closeModal('modal-centro');
   await loadAll();
 }
@@ -1010,7 +1011,7 @@ async function reimprirGuia(registoId) {
   let novaVia = (r.numero_via || 1) + 1;
   const { data: viaSrv, error: viaErr } = await sb.rpc('alcoolemia_nova_via', { p_id: registoId });
   if (viaErr && funcaoEmFalta(viaErr)) await sb.from('alcoolemia').update({ numero_via: novaVia }).eq('id', registoId);
-  else if (viaErr) return alert('Erro: ' + viaErr.message);
+  else if (viaErr) return alert(msgErro(viaErr));
   else if (viaSrv) novaVia = viaSrv;
 
   // Generate PDF (same as imprimirGuia but with via number)

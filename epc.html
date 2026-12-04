@@ -9,6 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.3/dist/umd/supabase.js" integrity="sha384-AnCI38wV8hkSj/zxgOGEnguju+XVURiaGOU45+JaV3tlv/+WRp60wmeECvwdMBRW" crossorigin="anonymous"></script>
   <script src="sessao.js"></script>
+  <script src="erros.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" integrity="sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk" crossorigin="anonymous"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" integrity="sha384-fCAW/rDWORTbQXSiB7mOg0QtQ5c+r0f544y6XoKjuVva0nMBlCpNUjiFeG5iMdS3" crossorigin="anonymous"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous"></script>
@@ -682,7 +683,7 @@ async function doLogin() {
   const pw = document.getElementById('login-password').value;
   if (!email || !pw) return showAlert('login-alert', 'Preencha email e password.', 'error');
   const { data, error } = await sb.auth.signInWithPassword({ email, password: pw });
-  if (error) return showAlert('login-alert', error.message, 'error');
+  if (error) return showAlert('login-alert', msgErro(error), 'error');
   if (data?.user) { currentUser = data.user; await loadProfile(); }
 }
 async function doRegister() {
@@ -692,7 +693,7 @@ async function doRegister() {
   if (!nome||!email||!pw) return showAlert('login-alert', 'Preencha todos os campos.', 'error');
   if (pw.length < 6) return showAlert('login-alert', 'Password deve ter pelo menos 6 caracteres.', 'error');
   const { error } = await sb.auth.signUp({ email, password: pw, options: { data: { nome } } });
-  if (error) return showAlert('login-alert', error.message, 'error');
+  if (error) return showAlert('login-alert', msgErro(error), 'error');
   showAlert('login-alert', 'Registo efetuado! Aguarde aprovacao.', 'success');
   setTimeout(showLogin, 3000);
 }
@@ -718,7 +719,7 @@ async function loadProfile() {
     if (!data.ativo) { showAlert('login-alert', 'Conta aguarda aprovacao.', 'warn'); await sb.auth.signOut(); return; }
     // Permissão neste módulo (tabela acessos, decidida no servidor)
     const { data: nivel, error: nivelErr } = await sb.rpc('eip_nivel', { p_modulo: 'epc' });
-    if (nivelErr) { showAlert('login-alert', 'Erro ao verificar permissões: ' + nivelErr.message, 'error'); await sb.auth.signOut(); return; }
+    if (nivelErr) { showAlert('login-alert', 'Erro ao verificar permissões: ' + msgErro(nivelErr), 'error'); await sb.auth.signOut(); return; }
     if (!nivel || nivel === 'sem_acesso') { showAlert('login-alert', 'Não tem acesso à Gestão de EPC. Peça acesso ao administrador.', 'warn'); await sb.auth.signOut(); return; }
     NIVEL = nivel;
     currentProfile = data;
@@ -740,7 +741,7 @@ async function loadProfile() {
     document.querySelectorAll('.btn-delete-insp').forEach(el => el.style.display = pode('admin') ? '' : 'none');
 
     await loadAll();
-  } catch(e) { showAlert('login-alert', 'Erro: ' + e.message, 'error'); }
+  } catch(e) { showAlert('login-alert', msgErro(e), 'error'); }
 }
 
 async function loadAll() {
@@ -925,7 +926,7 @@ async function saveNovoEpc() {
     periodicidade_manutencao: parseInt(document.getElementById('ne-period-manut').value) || 365
   };
   const { error } = await sb.from('epcs').insert(payload);
-  if (error) return showAlert('novo-epc-alert', error.message, 'error');
+  if (error) return showAlert('novo-epc-alert', msgErro(error), 'error');
   closeModal('modal-novo-epc');
   await loadAll();
   renderStock();
@@ -968,7 +969,7 @@ async function saveEditEpc() {
     periodicidade_inspecao: parseInt(document.getElementById('edit-epc-period-insp').value) || 90,
     periodicidade_manutencao: parseInt(document.getElementById('edit-epc-period-manut').value) || 365
   }).eq('id', id);
-  if (error) return showAlert('edit-epc-alert', error.message, 'error');
+  if (error) return showAlert('edit-epc-alert', msgErro(error), 'error');
   closeModal('modal-edit-epc');
   await loadAll(); renderStock();
 }
@@ -978,7 +979,7 @@ async function deleteEpc() {
   const nome = document.getElementById('edit-epc-nome').value;
   if (!confirm('Apagar "' + nome + '"?')) return;
   const { error } = await sb.from('epcs').delete().eq('id', id);
-  if (error) return showAlert('edit-epc-alert', 'Erro: ' + error.message, 'error');
+  if (error) return showAlert('edit-epc-alert', msgErro(error), 'error');
   closeModal('modal-edit-epc');
   await loadAll(); renderStock();
 }
@@ -1038,7 +1039,7 @@ async function saveLocal() {
   let error;
   if (id) { ({ error } = await sb.from('locais').update(payload).eq('id', id)); }
   else { ({ error } = await sb.from('locais').insert(payload)); }
-  if (error) return showAlert('novo-local-alert', error.message, 'error');
+  if (error) return showAlert('novo-local-alert', msgErro(error), 'error');
   closeModal('modal-novo-local');
   await loadAll(); renderLocais();
 }
@@ -1150,7 +1151,7 @@ async function saveInstalacao() {
   let error;
   if (id) { ({ error } = await sb.from('instalacoes').update(payload).eq('id', id)); }
   else { payload.estado = estadoNovo; ({ error } = await sb.from('instalacoes').insert(payload)); }
-  if (error) return showAlert('nova-inst-alert', error.message, 'error');
+  if (error) return showAlert('nova-inst-alert', msgErro(error), 'error');
   closeModal('modal-nova-instalacao');
   await loadAll(); renderInstalacoes();
 }
@@ -1220,7 +1221,7 @@ async function saveInspecao() {
     p_instalacao_id: instId, p_tipo: tipo, p_data: data, p_resultado: resultado,
     p_observacoes: observacoes, p_proxima: proxima
   });
-  if (rpcErr && !funcaoEmFalta(rpcErr)) return showAlert('nova-insp-alert', rpcErr.message, 'error');
+  if (rpcErr && !funcaoEmFalta(rpcErr)) return showAlert('nova-insp-alert', msgErro(rpcErr), 'error');
   if (rpcErr) {
     // Função ainda não existe no servidor: método antigo
     const { error } = await sb.from('inspecoes').insert({
@@ -1229,7 +1230,7 @@ async function saveInspecao() {
       proxima_data: document.getElementById('insp-proxima').value || null,
       criado_por: currentUser.id
     });
-    if (error) return showAlert('nova-insp-alert', error.message, 'error');
+    if (error) return showAlert('nova-insp-alert', msgErro(error), 'error');
 
     // Update instalacao state and next dates
     const proxima = document.getElementById('insp-proxima').value || null;
@@ -1317,7 +1318,7 @@ function sortTable(tbodyId, colIndex, type) {
 async function deleteInstalacao(id) {
   if (!confirm('Apagar esta instalação? O EPC volta ao stock disponível.')) return;
   const { error } = await sb.from('instalacoes').delete().eq('id', id);
-  if (error) return alert('Erro: ' + error.message);
+  if (error) return alert(msgErro(error));
   await loadAll(); renderInstalacoes();
 }
 
@@ -1327,7 +1328,7 @@ async function deleteLocal(id, nome) {
   if (temInst) return alert('Não é possível apagar "' + nome + '" pois tem instalações associadas. Apague primeiro as instalações.');
   if (!confirm('Apagar o local "' + nome + '"?')) return;
   const { error } = await sb.from('locais').delete().eq('id', id);
-  if (error) return alert('Erro: ' + error.message);
+  if (error) return alert(msgErro(error));
   await loadAll(); renderLocais();
 }
 

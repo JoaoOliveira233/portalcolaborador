@@ -9,6 +9,7 @@
   <title>EPIs — Portal do Colaborador</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.3/dist/umd/supabase.js" integrity="sha384-AnCI38wV8hkSj/zxgOGEnguju+XVURiaGOU45+JaV3tlv/+WRp60wmeECvwdMBRW" crossorigin="anonymous"></script>
   <script src="sessao.js"></script>
+  <script src="erros.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" integrity="sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk" crossorigin="anonymous"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" integrity="sha384-fCAW/rDWORTbQXSiB7mOg0QtQ5c+r0f544y6XoKjuVva0nMBlCpNUjiFeG5iMdS3" crossorigin="anonymous"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous"></script>
@@ -806,7 +807,7 @@ async function doLogin() {
   const pw = document.getElementById('login-password').value;
   if (!email || !pw) return showAlert('login-alert', 'Preencha email e password.', 'error');
   const { data, error } = await sb.auth.signInWithPassword({ email, password: pw });
-  if (error) return showAlert('login-alert', error.message, 'error');
+  if (error) return showAlert('login-alert', msgErro(error), 'error');
   if (data?.user) { 
     currentUser = data.user; 
     await loadProfile(); 
@@ -820,7 +821,7 @@ async function doRegister() {
   if (!nome || !email || !pw) return showAlert('login-alert', 'Preencha todos os campos.', 'error');
   if (pw.length < 6) return showAlert('login-alert', 'Password deve ter pelo menos 6 caracteres.', 'error');
   const { error } = await sb.auth.signUp({ email, password: pw, options: { data: { nome } } });
-  if (error) return showAlert('login-alert', error.message, 'error');
+  if (error) return showAlert('login-alert', msgErro(error), 'error');
   showAlert('login-alert', '✅ Registo efetuado! Aguarde aprovação do administrador.', 'success');
   setTimeout(showLogin, 3000);
 }
@@ -849,7 +850,7 @@ async function loadProfile() {
     const { data, error } = await sb.from('profiles').select('*').eq('id', currentUser.id).single();
 
     if (error) {
-      showAlert('login-alert', 'Erro: ' + error.message, 'error');
+      showAlert('login-alert', msgErro(error), 'error');
       await sb.auth.signOut();
       return;
     }
@@ -872,7 +873,7 @@ async function loadProfile() {
 
     // Permissão neste módulo (tabela acessos, decidida no servidor)
     const { data: nivel, error: nivelErr } = await sb.rpc('eip_nivel', { p_modulo: 'epi' });
-    if (nivelErr) { showAlert('login-alert', 'Erro ao verificar permissões: ' + nivelErr.message, 'error'); await sb.auth.signOut(); return; }
+    if (nivelErr) { showAlert('login-alert', 'Erro ao verificar permissões: ' + msgErro(nivelErr), 'error'); await sb.auth.signOut(); return; }
     if (!nivel || nivel === 'sem_acesso') {
       document.getElementById('login-screen').style.display = 'flex';
       document.getElementById('app-screen').style.display = 'none';
@@ -904,7 +905,7 @@ async function loadProfile() {
     await loadAll();
 
   } catch(e) {
-    showAlert('login-alert', 'Erro inesperado: ' + e.message, 'error');
+    showAlert('login-alert', msgErro(e), 'error');
     await sb.auth.signOut();
   }
 }
@@ -1069,7 +1070,7 @@ async function saveEntrada() {
     data,
     criado_por: currentUser.id
   });
-  if (error) return showAlert('entrada-alert', error.message, 'error');
+  if (error) return showAlert('entrada-alert', msgErro(error), 'error');
 
   closeModal('modal-entrada');
   await loadAll();
@@ -1145,7 +1146,7 @@ async function saveSaida() {
     quantidade_entregue: qtdEnt, quantidade_devolvida: qtdDev,
     data, criado_por: currentUser.id
   });
-  if (error) return showAlert('saida-alert', error.message, 'error');
+  if (error) return showAlert('saida-alert', msgErro(error), 'error');
 
   closeModal('modal-saida');
   await loadAll();
@@ -1204,7 +1205,7 @@ async function saveColab() {
   } else {
     ({ error } = await sb.from('colaboradores').insert(payload));
   }
-  if (error) return showAlert('colab-alert', error.message, 'error');
+  if (error) return showAlert('colab-alert', msgErro(error), 'error');
   closeModal('modal-colab');
   const { data } = await sbFetchAll(() => sb.from('colaboradores').select('*').order('nome'));
   allColabs = data || [];
@@ -2012,7 +2013,7 @@ async function saveEditEpi() {
   const fornecedor = document.getElementById('edit-epi-fornecedor').value.trim() || null;
   const referencia_fornecedor = document.getElementById('edit-epi-ref').value.trim() || null;
   const { error } = await sb.from('epis').update({ nome, nsap, tamanho, descricao, stock_minimo, stock_atual, fornecedor, referencia_fornecedor }).eq('id', id);
-  if (error) return showAlert('edit-epi-alert', error.message, 'error');
+  if (error) return showAlert('edit-epi-alert', msgErro(error), 'error');
 
   closeModal('modal-edit-epi');
   await loadAll();
@@ -2025,7 +2026,7 @@ async function deleteEpi() {
   if (!confirm('Tem a certeza que quer apagar "' + nome + '"? Esta acao nao pode ser revertida.')) return;
 
   const { error } = await sb.from('epis').delete().eq('id', id);
-  if (error) return showAlert('edit-epi-alert', 'Erro ao apagar: ' + error.message, 'error');
+  if (error) return showAlert('edit-epi-alert', 'Erro ao apagar: ' + msgErro(error), 'error');
 
   closeModal('modal-edit-epi');
   await loadAll();
@@ -2036,7 +2037,7 @@ async function deleteEpi() {
 async function deleteEntrada(id, epiId, quantidade) {
   if (!confirm('Apagar esta entrada? O stock sera ajustado automaticamente.')) return;
   const { error } = await sb.from('entradas').delete().eq('id', id);
-  if (error) return alert('Erro: ' + error.message);
+  if (error) return alert(msgErro(error));
   // Ajustar stock
   const epi = allEpis.find(e => e.id === epiId);
   if (epi) await sb.from('epis').update({ stock_atual: Math.max(0, epi.stock_atual - quantidade) }).eq('id', epiId);
@@ -2047,7 +2048,7 @@ async function deleteEntrada(id, epiId, quantidade) {
 async function deleteSaida(id, epiId, qtdEntregue, qtdDevolvida) {
   if (!confirm('Apagar esta saida? O stock sera ajustado automaticamente.')) return;
   const { error } = await sb.from('saidas').delete().eq('id', id);
-  if (error) return alert('Erro: ' + error.message);
+  if (error) return alert(msgErro(error));
   // Reverter stock
   const epi = allEpis.find(e => e.id === epiId);
   if (epi) await sb.from('epis').update({ 
@@ -2061,7 +2062,7 @@ async function deleteSaida(id, epiId, qtdEntregue, qtdDevolvida) {
 async function deleteColab(id, nome) {
   if (!confirm('Apagar o colaborador "' + nome + '"?')) return;
   const { error } = await sb.from('colaboradores').delete().eq('id', id);
-  if (error) return alert('Erro ao apagar: ' + error.message);
+  if (error) return alert('Erro ao apagar: ' + msgErro(error));
   const { data } = await sbFetchAll(() => sb.from('colaboradores').select('*').order('nome'));
   allColabs = data || [];
   renderColabs();
@@ -2105,7 +2106,7 @@ async function saveEditEntrada() {
   };
 
   const { error } = await sb.from('entradas').update(payload).eq('id', id);
-  if (error) return showAlert('edit-entrada-alert', error.message, 'error');
+  if (error) return showAlert('edit-entrada-alert', msgErro(error), 'error');
 
   // Ajustar stock se quantidade mudou
   if (qtdNova !== qtdOriginal) {
@@ -2160,7 +2161,7 @@ async function saveNovoEpi() {
 
   // Criar EPI com stock 0 - a entrada vai acrescentar o stock
   const { data: novoEpi, error } = await sb.from('epis').insert({ nome, nsap, tamanho, descricao, stock_atual: 0, stock_minimo, fornecedor, referencia_fornecedor }).select().single();
-  if (error) return showAlert('novo-epi-alert', error.message, 'error');
+  if (error) return showAlert('novo-epi-alert', msgErro(error), 'error');
 
   // Se tem stock inicial > 0, criar entrada (que acrescenta ao stock)
   if (stock_atual > 0) {
@@ -2274,7 +2275,7 @@ async function saveEntrega(imprimir) {
     p_via: viaNum,
     p_linhas: linhas.map(l => ({ epi_id: l.epiId, qtd_entregue: l.qtdEnt, qtd_devolvida: l.qtdDev }))
   });
-  if (rpcEntErr) return showAlert('entrega-alert', 'Erro ao gravar a entrega (nada foi gravado): ' + rpcEntErr.message, 'error');
+  if (rpcEntErr) return showAlert('entrega-alert', 'Erro ao gravar a entrega (nada foi gravado): ' + msgErro(rpcEntErr), 'error');
   const guiaNum = rpcEnt.guia_numero;
 
   await loadAll();
@@ -2531,7 +2532,7 @@ async function saveDevolucao(imprimir) {
     p_via: imprimir ? 1 : 0,
     p_linhas: linhasRpc
   });
-  if (rpcDevErr) return showAlert('devolucao-alert', 'Erro ao gravar a devolução (nada foi gravado): ' + rpcDevErr.message, 'error');
+  if (rpcDevErr) return showAlert('devolucao-alert', 'Erro ao gravar a devolução (nada foi gravado): ' + msgErro(rpcDevErr), 'error');
   const guiaDevNum = rpcDev.guia_numero;
 
   await loadAll();
@@ -2735,7 +2736,7 @@ async function saveFornecedor() {
   } else {
     ({ error } = await sb.from('fornecedores').insert(payload));
   }
-  if (error) return showAlert('fornecedor-alert', error.message, 'error');
+  if (error) return showAlert('fornecedor-alert', msgErro(error), 'error');
 
   closeModal('modal-novo-fornecedor');
   await loadFornecedores();
@@ -2747,7 +2748,7 @@ async function deleteFornecedor() {
   const nome = document.getElementById('f-nome').value;
   if (!confirm('Apagar fornecedor "' + nome + '"?')) return;
   const { error } = await sb.from('fornecedores').delete().eq('id', id);
-  if (error) return showAlert('fornecedor-alert', error.message, 'error');
+  if (error) return showAlert('fornecedor-alert', msgErro(error), 'error');
   closeModal('modal-novo-fornecedor');
   await loadFornecedores();
   renderFornecedores();

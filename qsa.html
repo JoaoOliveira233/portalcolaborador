@@ -7,6 +7,7 @@
   <title>Portal QSA — EIP Angola</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.3/dist/umd/supabase.js" integrity="sha384-AnCI38wV8hkSj/zxgOGEnguju+XVURiaGOU45+JaV3tlv/+WRp60wmeECvwdMBRW" crossorigin="anonymous"></script>
   <script src="sessao.js"></script>
+  <script src="erros.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
   <style>
     :root { --navy:#1b2a4a;--navy-dark:#111d33;--red:#c8102e;--gray-50:#f8f9fb;--gray-100:#eef0f4;--gray-200:#d8dce5;--gray-400:#9099ab;--gray-600:#5a6478;--danger:#dc2626; }
@@ -119,7 +120,7 @@ async function doLogin() {
   const err = document.getElementById('login-error');
   err.style.display = 'none';
   const { error } = await sb.auth.signInWithPassword({ email, password: pass });
-  if (error) { err.textContent = 'Email ou password incorrectos.'; err.style.display = 'block'; return; }
+  if (error) { err.textContent = msgErro(error); err.style.display = 'block'; return; }
   await showApp();
 }
 

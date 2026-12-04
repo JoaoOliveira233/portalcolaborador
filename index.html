@@ -9,6 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.3/dist/umd/supabase.js" integrity="sha384-AnCI38wV8hkSj/zxgOGEnguju+XVURiaGOU45+JaV3tlv/+WRp60wmeECvwdMBRW" crossorigin="anonymous"></script>
   <script src="sessao.js"></script>
+  <script src="erros.js"></script>
   <style>
     :root {
       --navy: #1b2a4a;
@@ -432,7 +433,7 @@ async function doRecuperar() {
   const { error } = await sb.auth.resetPasswordForEmail(email, {
     redirectTo: window.location.origin + window.location.pathname
   });
-  if (error) return showAlert('login-alert', error.message, 'error');
+  if (error) return showAlert('login-alert', msgErro(error), 'error');
   showAlert('login-alert', 'Email enviado! Verifique a sua caixa de entrada.', 'success');
   setTimeout(showLogin, 4000);
 }
@@ -450,7 +451,7 @@ async function doAlterarPw() {
   if (!newPw || newPw.length < 6) return showAlert('alterar-pw-alert', 'A password deve ter pelo menos 6 caracteres.', 'error');
   if (newPw !== confirmPw) return showAlert('alterar-pw-alert', 'As passwords não coincidem.', 'error');
   const { error } = await sb.auth.updateUser({ password: newPw });
-  if (error) return showAlert('alterar-pw-alert', error.message, 'error');
+  if (error) return showAlert('alterar-pw-alert', msgErro(error), 'error');
   showAlert('alterar-pw-alert', 'Password alterada com sucesso!', 'success');
   setTimeout(() => closeModal('modal-alterar-pw'), 2000);
 }
@@ -469,7 +470,7 @@ async function doAdminAlterarPw() {
   const { error } = await sb.auth.resetPasswordForEmail(userEmail, {
     redirectTo: window.location.origin + window.location.pathname
   });
-  if (error) return showAlert('admin-pw-alert', error.message, 'error');
+  if (error) return showAlert('admin-pw-alert', msgErro(error), 'error');
   showAlert('admin-pw-alert', '✅ Email de recuperação enviado para ' + userEmail, 'success');
   setTimeout(() => closeModal('modal-admin-pw'), 3000);
 }
@@ -523,7 +524,7 @@ async function doResetPw() {
   if (!pw1 || pw1.length < 6) return showAlert('reset-pw-alert', 'A password deve ter pelo menos 6 caracteres.', 'error');
   if (pw1 !== pw2) return showAlert('reset-pw-alert', 'As passwords não coincidem.', 'error');
   const { error } = await sb.auth.updateUser({ password: pw1 });
-  if (error) return showAlert('reset-pw-alert', error.message, 'error');
+  if (error) return showAlert('reset-pw-alert', msgErro(error), 'error');
   showAlert('reset-pw-alert', '✅ Password alterada com sucesso! A entrar...', 'success');
   setTimeout(async () => {
     document.getElementById('nova-pw-form').style.display = 'none';
@@ -547,7 +548,7 @@ async function doLogin() {
   const pw = document.getElementById('login-password').value;
   if (!email || !pw) return showAlert('login-alert', 'Preencha email e password.', 'error');
   const { data, error } = await sb.auth.signInWithPassword({ email, password: pw });
-  if (error) return showAlert('login-alert', error.message, 'error');
+  if (error) return showAlert('login-alert', msgErro(error), 'error');
   if (data?.user) {
     currentUser = data.user;
     await loadProfile();
@@ -561,7 +562,7 @@ async function doRegister() {
   if (!nome || !email || !pw) return showAlert('login-alert', 'Preencha todos os campos.', 'error');
   if (pw.length < 6) return showAlert('login-alert', 'Password deve ter pelo menos 6 caracteres.', 'error');
   const { error } = await sb.auth.signUp({ email, password: pw, options: { data: { nome } } });
-  if (error) return showAlert('login-alert', error.message, 'error');
+  if (error) return showAlert('login-alert', msgErro(error), 'error');
   showAlert('login-alert', 'Registo efetuado! Aguarde aprovacao do administrador.', 'success');
   setTimeout(showLogin, 3000);
 }
@@ -596,7 +597,7 @@ async function loadProfile() {
     await loadColabs();
     if (isAdmin) await renderUtilizadores();
   } catch(e) {
-    showAlert('login-alert', 'Erro: ' + e.message, 'error');
+    showAlert('login-alert', msgErro(e), 'error');
   }
 }
 
@@ -691,14 +692,14 @@ async function saveColab() {
   } else {
     ({ error } = await sb.from('colaboradores').insert(payload));
   }
-  if (error) return showAlert('colab-alert', error.message, 'error');
+  if (error) return showAlert('colab-alert', msgErro(error), 'error');
   closeModal('modal-colab');
   await loadColabs();
 }
 async function deleteColab(id, nome) {
   if (!confirm('Apagar o colaborador "' + nome + '"?')) return;
   const { error } = await sb.from('colaboradores').delete().eq('id', id);
-  if (error) return alert('Erro: ' + error.message);
+  if (error) return alert(msgErro(error));
   await loadColabs();
 }
 
@@ -784,13 +785,13 @@ async function changeAdminGlobal(id, nome, sel) {
     : 'Retirar Admin global a ' + nome + '?\n\nPassa a ter só os níveis definidos em cada módulo.';
   if (!confirm(aviso)) return renderUtilizadores();
   const { error } = await sb.from('profiles').update({ role: sim ? 'admin' : 'viewer' }).eq('id', id);
-  if (error) alert('Erro: ' + error.message);
+  if (error) alert(msgErro(error));
   renderUtilizadores();
 }
 async function changeColab(id, sel) {
   const { error } = await sb.from('profiles').update({ colaborador_id: sel.value || null }).eq('id', id);
   if (error) {
-    alert(/profiles_colaborador_id_uniq|duplicate/i.test(error.message) ? 'Este colaborador já está ligado a outro utilizador.' : 'Erro: ' + error.message);
+    alert(/profiles_colaborador_id_uniq|duplicate/i.test(error.message) ? 'Este colaborador já está ligado a outro utilizador.' : msgErro(error));
     return renderUtilizadores();
   }
 }
@@ -808,7 +809,7 @@ async function changeAcesso(id, modulo, sel) {
     { profile_id: id, modulo, nivel, updated_at: new Date().toISOString(), updated_by: currentUser.id },
     { onConflict: 'profile_id,modulo' });
   sel.disabled = false;
-  if (error) { alert('Erro: ' + error.message); return renderUtilizadores(); }
+  if (error) { alert(msgErro(error)); return renderUtilizadores(); }
   sel.setAttribute('style', nivelStyle(nivel));
 }
 async function rejectUser(id) {

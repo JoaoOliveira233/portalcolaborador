@@ -9,6 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.3/dist/umd/supabase.js" integrity="sha384-AnCI38wV8hkSj/zxgOGEnguju+XVURiaGOU45+JaV3tlv/+WRp60wmeECvwdMBRW" crossorigin="anonymous"></script>
   <script src="sessao.js"></script>
+  <script src="erros.js"></script>
   <style>
     :root {
       --red: #c8102e; --navy: #1b2a4a; --navy-light: #243358; --navy-dark: #0f1a2e;
@@ -817,14 +818,8 @@ function agoraInput() {
 function inputParaISO(v) { return v ? v + ':00+01:00' : null; } // Angola: UTC+1 todo o ano
 function numVal(id) { const v = String($(id)?.value ?? '').replace(',', '.').trim(); return v === '' ? null : Number(v); }
 function errText(e) {
-  if (!e) return 'Erro desconhecido';
-  let m = e.message || e.error_description || String(e);
-  if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'Não foi possível contactar o servidor (internet ou Supabase em baixo). Tente de novo dentro de alguns minutos.';
-  if (/JWT expired/i.test(m)) return 'A sessão expirou. Saia e volte a entrar.';
-  if (/duplicate key/i.test(m)) return 'Já existe um registo com esses dados.';
-  if (/violates foreign key/i.test(m)) return 'Não é possível: este registo está a ser usado noutros registos.';
-  if (/row-level security|permission denied/i.test(m)) return 'Sem permissão para esta operação.';
-  return m;
+  // Mensagens em português comuns a todo o portal (erros.js)
+  return window.msgErro ? msgErro(e) : (e?.message || String(e || 'Erro desconhecido'));
 }
 let toastTimer = null;
 function toast(msg, type = 'ok') {
