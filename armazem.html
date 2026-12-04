@@ -214,9 +214,6 @@
     #app-footer { background: var(--navy-dark); color: rgba(255,255,255,.5); text-align: center; padding: 12px; font-size: 12px; }
 
     @media (max-width: 900px) {
-      .hamb { display: inline-flex; }
-      .sidebar { position: fixed; top: 56px; left: -250px; bottom: 0; z-index: 150; overflow-y: auto; transition: left .2s; min-height: 0; box-shadow: 4px 0 20px rgba(0,0,0,.3); }
-      .sidebar.open { left: 0; }
       .main { padding: 16px 12px; }
       .grid-2 { grid-template-columns: 1fr; }
       .form-row, .form-row-3, .form-row-4 { grid-template-columns: 1fr; }
@@ -227,6 +224,8 @@
       .lines table { min-width: 680px; }
     }
   </style>
+  <link rel="stylesheet" href="responsivo.css?v=6">
+  <script src="responsivo.js?v=6" defer></script>
 </head>
 <body>
 
@@ -246,7 +245,6 @@
 <!-- ============ APP ============ -->
 <div id="app-screen">
   <div class="topbar">
-    <button class="hamb" onclick="toggleSidebar()" aria-label="Menu">☰</button>
     <div class="topbar-logo"><img id="topbar-logo-img" alt="EIP Angola"></div>
     <span class="topbar-sep hide-m">|</span>
     <span class="topbar-title">Portal Armazém</span>
