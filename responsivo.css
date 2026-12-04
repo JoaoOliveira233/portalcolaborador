@@ -7,6 +7,49 @@
    Até 767px (telemóvel): topo compacto, formulários numa coluna.
    ===================================================================== */
 
+/* ---------- BARRA DE TOPO IGUAL EM TODAS AS PÁGINAS (todas as larguras) ----------
+   Ordem: [☰] logo | Título ............ Nome/Cargo · ← Voltar · Sair            */
+.rsp-ativo .topbar {
+  background: #0f1a2e !important; color: #fff;
+  height: 56px !important; padding: 0 20px !important; gap: 12px !important;
+  position: sticky; top: 0; z-index: 100;
+}
+.rsp-ativo .topbar-logo { display: flex; align-items: center; gap: 12px; margin: 0 !important; }
+.rsp-ativo .topbar img { height: 36px !important; width: auto; filter: brightness(0) invert(1); }
+.rsp-ativo .topbar-title {
+  font-family: 'Barlow Condensed', sans-serif !important; font-size: 18px !important; font-weight: 700 !important;
+  letter-spacing: .5px; color: #c8102e !important; margin: 0 !important;
+}
+/* Separador "|" entre logo e título: o mesmo em todas as páginas */
+.rsp-ativo .topbar-sep, .rsp-ativo .topbar-logo > span:not(.topbar-title) { display: none !important; }
+.rsp-ativo .topbar-title::before {
+  content: "|"; color: rgba(255,255,255,.3); font-family: 'Barlow', sans-serif; font-weight: 400;
+  font-size: 18px; margin-right: 12px;
+}
+.rsp-ativo .topbar-right { margin-left: auto !important; display: flex; align-items: center; gap: 10px !important; }
+/* Nome e cargo primeiro, depois o botão de voltar, e o Sair sempre no fim */
+.rsp-ativo .topbar-right > * { order: 1; }
+.rsp-ativo .topbar-right > a, .rsp-ativo .topbar-right > button { order: 2; }
+.rsp-ativo .topbar-right > [onclick*="doLogout"] { order: 3; }
+.rsp-ativo .topbar-right > div { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; text-align: right; }
+.rsp-ativo #topbar-user-name, .rsp-ativo .topbar-user {
+  font-size: 13px !important; color: rgba(255,255,255,.8) !important; opacity: 1 !important; font-weight: 400;
+}
+.rsp-ativo #topbar-user-role, .rsp-ativo .topbar-role {
+  font-size: 10px !important; color: rgba(255,255,255,.45) !important; opacity: 1 !important;
+  font-weight: 600 !important; letter-spacing: .3px; text-transform: uppercase;
+}
+/* Botões do topo (← Voltar, 🔑, Sair): todos com o mesmo contorno */
+.rsp-ativo .topbar-right > a, .rsp-ativo .topbar-right > button {
+  display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer;
+  background: transparent !important; color: #fff !important;
+  border: 1.5px solid rgba(255,255,255,.3) !important; border-radius: 8px !important;
+  padding: 6px 12px !important; font-family: 'Barlow', sans-serif !important;
+  font-size: 13px !important; font-weight: 600 !important; line-height: 1.2 !important;
+  text-decoration: none !important; box-shadow: none !important; height: auto !important;
+}
+.rsp-ativo .topbar-right > a:hover, .rsp-ativo .topbar-right > button:hover { background: rgba(255,255,255,.1) !important; }
+
 /* Botão ☰ (criado pelo responsivo.js) — escondido em computador */
 .rsp-burger {
   display: none; align-items: center; justify-content: center;
@@ -71,6 +114,8 @@
   .rsp-ativo .topbar-logo img, .rsp-ativo .topbar-sep, .rsp-ativo #topbar-user-role, .rsp-ativo .topbar-role { display: none !important; }
   .rsp-ativo .topbar-title { font-size: 16px !important; margin-left: 0 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .rsp-ativo .topbar-logo { min-width: 0; overflow: hidden; }
+  .rsp-ativo .topbar-logo:not(:has(.topbar-title)) { display: none !important; } /* caixa do logo vazia */
+  .rsp-ativo .topbar-title::before { display: none; }
   .rsp-ativo .topbar-logo > span:not(.topbar-title) { display: none !important; } /* separador "|" */
   .rsp-ativo .topbar-right { gap: 6px !important; min-width: 0; flex-shrink: 0; }
   .rsp-ativo .topbar-right a, .rsp-ativo .topbar-right button { padding: 6px 10px !important; white-space: nowrap; }
