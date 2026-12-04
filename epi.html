@@ -2038,23 +2038,35 @@ async function deleteEntrada(id, epiId, quantidade) {
   if (!confirm('Apagar esta entrada? O stock sera ajustado automaticamente.')) return;
   const { error } = await sb.from('entradas').delete().eq('id', id);
   if (error) return alert(msgErro(error));
-  // Ajustar stock
-  const epi = allEpis.find(e => e.id === epiId);
-  if (epi) await sb.from('epis').update({ stock_atual: Math.max(0, epi.stock_atual - quantidade) }).eq('id', epiId);
+  // Ajustar stock (lê o valor atual no servidor, para não usar um número desatualizado)
+  const { data: epi } = await sb.from('epis').select('stock_atual').eq('id', epiId).single();
+  if (epi) {
+    const { error: errStock } = await sb.from('epis').update({ stock_atual: Math.max(0, (epi.stock_atual || 0) - quantidade) }).eq('id', epiId);
+    if (errStock) alert('A entrada foi apagada, mas o stock não foi ajustado: ' + msgErro(errStock) + '\nCorrija o stock deste EPI à mão.');
+  }
   await loadAll();
   renderEntradas();
 }
 
 async function deleteSaida(id, epiId, qtdEntregue, qtdDevolvida) {
-  if (!confirm('Apagar esta saida? O stock sera ajustado automaticamente.')) return;
+  const reg = (window._saidasData || []).find(r => r.id === id) || {};
+  const eDevolucao = reg.tipo === 'devolucao';
+  if (!confirm(eDevolucao ? 'Apagar esta devolução? O stock sera ajustado automaticamente.' : 'Apagar esta saida? O stock sera ajustado automaticamente.')) return;
   const { error } = await sb.from('saidas').delete().eq('id', id);
   if (error) return alert(msgErro(error));
-  // Reverter stock
-  const epi = allEpis.find(e => e.id === epiId);
-  if (epi) await sb.from('epis').update({ 
-    stock_atual: epi.stock_atual + qtdEntregue,
-    stock_danificado: Math.max(0, epi.stock_danificado - qtdDevolvida)
-  }).eq('id', epiId);
+  // Reverter stock (lê os valores atuais no servidor, para não usar números desatualizados)
+  const { data: epi } = await sb.from('epis').select('stock_atual, stock_danificado').eq('id', epiId).single();
+  if (epi) {
+    let stockAtual = (epi.stock_atual || 0) + qtdEntregue;   // o que tinha sido entregue volta ao stock
+    let stockDan = epi.stock_danificado || 0;
+    if (qtdDevolvida) {
+      // devolução em bom estado tinha ido para o stock normal; em lixo (ou antiga, sem estado) para o danificado
+      if (eDevolucao && reg.estado_devolucao === 'bom') stockAtual = Math.max(0, stockAtual - qtdDevolvida);
+      else stockDan = Math.max(0, stockDan - qtdDevolvida);
+    }
+    const { error: errStock } = await sb.from('epis').update({ stock_atual: stockAtual, stock_danificado: stockDan }).eq('id', epiId);
+    if (errStock) alert('O registo foi apagado, mas o stock não foi ajustado: ' + msgErro(errStock) + '\nCorrija o stock deste EPI à mão.');
+  }
   await loadAll();
   renderSaidas();
 }
