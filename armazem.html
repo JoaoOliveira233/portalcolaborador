@@ -7,7 +7,7 @@
   <title>Portal Armazém — Portal do Colaborador</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.3/dist/umd/supabase.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.3/dist/umd/supabase.js" integrity="sha384-AnCI38wV8hkSj/zxgOGEnguju+XVURiaGOU45+JaV3tlv/+WRp60wmeECvwdMBRW" crossorigin="anonymous"></script>
   <script src="sessao.js"></script>
   <style>
     :root {
@@ -856,9 +856,18 @@ async function rpc(fn, args) {
   return data;
 }
 const _scripts = {};
+// Impressão digital (SRI) de cada biblioteca: o browser recusa o ficheiro se tiver sido alterado no servidor externo
+const LIBS_SRI = {
+  [LIBS.jspdf]: 'sha384-JcnsjUPPylna1s1fvi1u12X5qjY5OL56iySh75FdtrwhO/SWXgMjoVqcKyIIWOLk',
+  [LIBS.autotable]: 'sha384-fCAW/rDWORTbQXSiB7mOg0QtQ5c+r0f544y6XoKjuVva0nMBlCpNUjiFeG5iMdS3',
+  [LIBS.exceljs]: 'sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz',
+  [LIBS.imgcomp]: 'sha384-dHP9fwqd9BAiDh9uJ0p10khgbbcFMh34bVEiCnJ1Ah/AT2T2k4t572VEo3WXzxXp',
+  [LIBS.heic]: 'sha384-OTofQ0MEeiSgh62havBcemCIK0gqj809wX6UA0uPISNMRnR6NZyCdGzX3SbLrgwL'
+};
 function loadScript(url) {
   if (!_scripts[url]) _scripts[url] = new Promise((res, rej) => {
     const s = document.createElement('script'); s.src = url; s.onload = res;
+    if (LIBS_SRI[url]) { s.integrity = LIBS_SRI[url]; s.crossOrigin = 'anonymous'; }
     s.onerror = () => { delete _scripts[url]; rej(new Error('Não foi possível carregar uma biblioteca. Verifique a internet.')); };
     document.head.appendChild(s);
   });
