@@ -22,6 +22,27 @@
     window.addEventListener('resize', verJanelas);
   }
 
+  // No telemóvel, o nome no topo fica só com o primeiro nome (ex.: "João")
+  function nomeCurto() {
+    var els = document.querySelectorAll('.topbar #topbar-user-name, .topbar .topbar-user');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i], atual = el.textContent.trim();
+      var completo = el.getAttribute('data-rsp-nome');
+      var primeiro = function (n) { return (n || '').split(/\s+/)[0]; };
+      // Se a página escreveu um nome novo, guarda-o como nome completo
+      if (completo === null || (atual !== completo && atual !== primeiro(completo))) {
+        completo = atual; el.setAttribute('data-rsp-nome', completo);
+      }
+      var desejado = window.innerWidth <= 767 ? primeiro(completo) : completo;
+      if (atual !== desejado) el.textContent = desejado; // só mexe quando muda (evita ciclos)
+    }
+  }
+  function vigiarNome(tb) {
+    nomeCurto();
+    new MutationObserver(nomeCurto).observe(tb, { subtree: true, childList: true, characterData: true });
+    window.addEventListener('resize', nomeCurto);
+  }
+
   function iniciar() {
     var sb = document.querySelector('.sidebar');
     var tb = document.querySelector('.topbar');
@@ -29,6 +50,7 @@
 
     document.body.classList.add('rsp-ativo');
     vigiarJanelas(sb);
+    vigiarNome(tb);
     if (!sb) return; // páginas sem barra lateral (ex.: início, QSA): sem menu ☰
 
     var botao = document.createElement('button');

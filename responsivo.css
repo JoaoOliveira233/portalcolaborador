@@ -136,8 +136,8 @@
   .rsp-ativo .login-card { padding: 28px 20px !important; }
 }
 
-/* Telemóveis muito estreitos: esconde o nome do utilizador no topo */
-@media (max-width: 400px) {
+/* Telemóveis muito estreitos (≤ 340px): esconde o nome do utilizador no topo */
+@media (max-width: 340px) {
   .rsp-ativo #topbar-user-name, .rsp-ativo .topbar-user { display: none !important; }
 }
 
