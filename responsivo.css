@@ -53,8 +53,9 @@
 @media (max-width: 767px) {
   /* Topo compacto */
   .rsp-ativo .topbar { padding: 0 10px !important; gap: 8px !important; }
-  .rsp-ativo .topbar-logo, .rsp-ativo .topbar-sep, .rsp-ativo #topbar-user-role, .rsp-ativo .topbar-role { display: none !important; }
+  .rsp-ativo .topbar-logo img, .rsp-ativo .topbar-sep, .rsp-ativo #topbar-user-role, .rsp-ativo .topbar-role { display: none !important; }
   .rsp-ativo .topbar-title { font-size: 16px !important; margin-left: 0 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .rsp-ativo .topbar-logo { min-width: 0; overflow: hidden; }
   .rsp-ativo .topbar-right { gap: 6px !important; min-width: 0; flex-shrink: 0; }
   .rsp-ativo .topbar-right a, .rsp-ativo .topbar-right button { padding: 6px 10px !important; white-space: nowrap; }
   .rsp-ativo #topbar-user-name, .rsp-ativo .topbar-user { display: block; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px !important; }
@@ -70,6 +71,10 @@
   .rsp-ativo .rsp-grelha { grid-template-columns: 1fr !important; }
   /* Caixas com largura fixa escrita no HTML (ex.: gráficos) não passam do ecrã */
   .rsp-ativo .rsp-encolhe { max-width: 100% !important; }
+
+  /* Cartões de resumo: dois por linha */
+  .rsp-ativo .dash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important; }
+  .rsp-ativo .dash-card { padding: 14px !important; }
 
   /* Pesquisa ocupa a largura toda */
   .rsp-ativo .table-toolbar { padding: 12px !important; }
