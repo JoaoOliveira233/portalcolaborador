@@ -939,6 +939,34 @@ async function deleteCentro() {
   await loadAll();
 }
 
+// Badge colorido do Resultado nos PDFs (mesmas cores da página)
+const PDF_BADGE = {
+  negativo: { bg: [220,252,231], fg: [21,128,61] },
+  positivo: { bg: [255,237,213], fg: [234,88,12] },
+  critico:  { bg: [254,226,226], fg: [220,38,38] }
+};
+function pdfBadgeResultado(lista, col) {
+  return {
+    didParseCell: d => {
+      if (d.section !== 'body' || d.column.index !== col) return;
+      const r = lista[d.row.index]; if (!r) return;
+      d.cell._res = r.resultado;
+      d.cell._label = String(resLabel[r.resultado] || r.resultado || '-').toUpperCase();
+      d.cell.text = [''];
+    },
+    didDrawCell: d => {
+      if (d.section !== 'body' || d.column.index !== col || !d.cell._label) return;
+      const doc = d.doc, c = PDF_BADGE[d.cell._res] || { bg: [238,240,244], fg: [90,100,120] };
+      const fs = 7; doc.setFont('helvetica', 'bold'); doc.setFontSize(fs);
+      const w = doc.getTextWidth(d.cell._label) + 6, h = 5;
+      const x = d.cell.x + d.cell.padding('left'), y = d.cell.y + (d.cell.height - h) / 2;
+      doc.setFillColor(...c.bg); doc.roundedRect(x, y, w, h, 2.5, 2.5, 'F');
+      doc.setTextColor(...c.fg); doc.text(d.cell._label, x + 3, y + h / 2, { baseline: 'middle' });
+      doc.setFont('helvetica', 'normal'); doc.setTextColor(0);
+    }
+  };
+}
+
 function pdfHistoricoGeral() {
   const lista = getListaHistorico();
   if (!lista.length) return alert('Sem registos para exportar.');
@@ -965,7 +993,8 @@ function pdfHistoricoGeral() {
     ]),
     headStyles: { fillColor: [27,42,74], textColor: 255, fontStyle: 'bold' },
     alternateRowStyles: { fillColor: [245,247,250] },
-    styles: { fontSize: 8 }
+    styles: { fontSize: 8 },
+    ...pdfBadgeResultado(lista, 6)
   });
   const pc = doc.internal.getNumberOfPages();
   for (let i = 1; i <= pc; i++) {
@@ -1008,7 +1037,8 @@ function pdfPorCentro() {
       resLabel[r.resultado] || r.resultado, r.profiles?.nome || '-'
     ]),
     headStyles: { fillColor: [27,42,74], textColor: 255, fontStyle: 'bold' },
-    alternateRowStyles: { fillColor: [245,247,250] }, styles: { fontSize: 9 }
+    alternateRowStyles: { fillColor: [245,247,250] }, styles: { fontSize: 9 },
+    ...pdfBadgeResultado(lista, 5)
   });
   doc.save('Alcoolemia_CC_' + (centro?.nome||'centro').replace(/ /g,'_') + '_' + dataHoje.replace(/\//g,'-') + '.pdf');
 }
