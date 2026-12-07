@@ -247,6 +247,7 @@
               <option value="negativo">Negativo</option>
               <option value="positivo">Positivo</option>
               <option value="critico">Crítico</option>
+              <option value="positivo_critico">Positivo + Crítico</option>
             </select>
             <label style="font-size:13px;color:var(--gray-600);">De:</label>
             <input type="date" id="filter-data-de" onchange="renderHistorico()" style="padding:9px 12px;border:1.5px solid var(--gray-200);border-radius:var(--radius-sm);font-size:13px;">
@@ -367,6 +368,12 @@
 
 <script>
 // Carrega TODOS os registos de uma consulta, em blocos de 1000 (limite do Supabase), com ordem estável
+function filtrarPorResultado(lista, filtro) {
+  if (!filtro) return lista;
+  if (filtro === 'positivo_critico') return lista.filter(r => r.resultado === 'positivo' || r.resultado === 'critico');
+  return lista.filter(r => r.resultado === filtro);
+}
+
 async function sbFetchAll(build) {
   let all = [], from = 0, chunk, error = null;
   do {
@@ -769,7 +776,7 @@ function renderHistorico() {
   const filtro = document.getElementById('filter-resultado').value;
   const de = document.getElementById('filter-data-de').value;
   const ate = document.getElementById('filter-data-ate').value;
-  let lista = filtro ? allRegistos.filter(r => r.resultado === filtro) : allRegistos;
+  let lista = filtrarPorResultado(allRegistos, filtro);
   if (de) lista = lista.filter(r => r.data && r.data.slice(0,10) >= de);
   if (ate) lista = lista.filter(r => r.data && r.data.slice(0,10) <= ate);
   const isAdmin = pode('admin');
@@ -921,7 +928,7 @@ async function deleteCentro() {
 
 function pdfHistoricoGeral() {
   const filtro = document.getElementById('filter-resultado').value;
-  const lista = filtro ? allRegistos.filter(r => r.resultado === filtro) : allRegistos;
+  const lista = filtrarPorResultado(allRegistos, filtro);
   if (!lista.length) return alert('Sem registos para exportar.');
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ orientation: 'landscape' });
