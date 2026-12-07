@@ -241,7 +241,7 @@
         </div>
         <div class="table-card">
           <div class="table-toolbar">
-            <input class="search-input" placeholder="🔍 Pesquisar..." oninput="filterTable('hist-body',this.value)">
+            <input id="filter-hist-texto" class="search-input" placeholder="🔍 Pesquisar..." oninput="renderHistorico()">
             <select id="filter-resultado" onchange="renderHistorico()" style="padding:9px 12px;border:1.5px solid var(--gray-200);border-radius:var(--radius-sm);font-size:13px;">
               <option value="">Todos os resultados</option>
               <option value="negativo">Negativo</option>
@@ -771,14 +771,27 @@ function imprimirGuia() {
 const resBadge = { negativo: 'badge-green', positivo: 'badge-orange', critico: 'badge-red' };
 const resLabel = { negativo: 'Negativo', positivo: 'Positivo', critico: 'Critico' };
 
-function renderHistorico() {
-  const body = document.getElementById('hist-body');
+// Lista do Histórico Geral com TODOS os filtros (resultado, datas, pesquisa) — usada pela tabela e pelo PDF
+function getListaHistorico() {
   const filtro = document.getElementById('filter-resultado').value;
   const de = document.getElementById('filter-data-de').value;
   const ate = document.getElementById('filter-data-ate').value;
+  const q = (document.getElementById('filter-hist-texto')?.value || '').trim().toLowerCase();
   let lista = filtrarPorResultado(allRegistos, filtro);
   if (de) lista = lista.filter(r => r.data && r.data.slice(0,10) >= de);
   if (ate) lista = lista.filter(r => r.data && r.data.slice(0,10) <= ate);
+  if (q) lista = lista.filter(r => [
+    r.data ? new Date(r.data).toLocaleString('pt-PT') : '',
+    r.colaboradores?.nome, r.colaboradores?.numero_mecanografico, r.centros_custo?.nome,
+    r.valor_teste1?.toFixed(3), r.valor_teste2?.toFixed(3),
+    resLabel[r.resultado] || r.resultado, r.profiles?.nome
+  ].map(v => String(v ?? '')).join(' ').toLowerCase().includes(q));
+  return lista;
+}
+
+function renderHistorico() {
+  const body = document.getElementById('hist-body');
+  const lista = getListaHistorico();
   const isAdmin = pode('admin');
   if (!lista.length) { body.innerHTML = '<tr><td colspan="9" class="empty-state"><div class="empty-icon">🧪</div>Sem registos</td></tr>'; return; }
   body.innerHTML = lista.map(r => `<tr>
@@ -927,8 +940,7 @@ async function deleteCentro() {
 }
 
 function pdfHistoricoGeral() {
-  const filtro = document.getElementById('filter-resultado').value;
-  const lista = filtrarPorResultado(allRegistos, filtro);
+  const lista = getListaHistorico();
   if (!lista.length) return alert('Sem registos para exportar.');
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ orientation: 'landscape' });
