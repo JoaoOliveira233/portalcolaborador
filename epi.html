@@ -519,7 +519,7 @@
       </div>
       <div id="dev-epis-container" style="display:none;">
         <div style="margin:16px 0 8px;font-weight:600;color:var(--navy);font-size:14px;">EPIs em posse do colaborador</div>
-        <div class="rsp-linha4" style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:8px;margin-bottom:6px;">
+        <div class="rsp-linha4" style="display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:8px;margin-bottom:6px;">
           <span style="font-size:11px;font-weight:700;color:var(--gray-600);text-transform:uppercase;">EPI</span>
           <span style="font-size:11px;font-weight:700;color:var(--gray-600);text-transform:uppercase;">Em posse</span>
           <span style="font-size:11px;font-weight:700;color:var(--gray-600);text-transform:uppercase;">A devolver</span>
@@ -2214,26 +2214,26 @@ function addLinhaEntrega() {
     const header = document.createElement('div');
     header.id = 'ent-header';
     header.className = 'rsp-linha';
-    header.style.cssText = 'display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;margin-bottom:4px;';
+    header.style.cssText = 'display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) 34px;gap:8px;margin-bottom:4px;';
     header.innerHTML = `
       <span style="font-size:11px;font-weight:700;color:var(--gray-600);text-transform:uppercase;letter-spacing:.5px;">EPI</span>
       <span style="font-size:11px;font-weight:700;color:var(--gray-600);text-transform:uppercase;letter-spacing:.5px;">Entregue</span>
       <span style="font-size:11px;font-weight:700;color:var(--gray-600);text-transform:uppercase;letter-spacing:.5px;">Devolvido</span>
-      <span></span>
+      <span style="width:34px;"></span>
     `;
     document.getElementById('ent-linhas').appendChild(header);
   }
   const linha = document.createElement('div');
   linha.id = 'ent-linha-' + id;
   linha.className = 'rsp-linha';
-  linha.style.cssText = 'display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;margin-bottom:8px;align-items:center;';
+  linha.style.cssText = 'display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) 34px;gap:8px;margin-bottom:8px;align-items:center;';
   linha.innerHTML = `
-    <select id="ent-epi-${id}" onchange="updateEntregaStock(${id})">
+    <select id="ent-epi-${id}" onchange="updateEntregaStock(${id})" style="min-width:0;width:100%;">
       <option value="">-- EPI --</option>${options}
     </select>
-    <input type="number" id="ent-qtd-${id}" min="1" value="1" placeholder="Entregue">
-    <input type="number" id="ent-dev-${id}" min="0" value="0" placeholder="Devolvido">
-    <button class="btn btn-danger btn-sm" onclick="removeLinhaEntrega(${id})">×</button>
+    <input type="number" id="ent-qtd-${id}" min="1" value="1" placeholder="Entregue" style="min-width:0;width:100%;">
+    <input type="number" id="ent-dev-${id}" min="0" value="0" placeholder="Devolvido" style="min-width:0;width:100%;">
+    <button class="btn btn-danger btn-sm" onclick="removeLinhaEntrega(${id})" style="width:34px;padding-left:0;padding-right:0;justify-content:center;">×</button>
   `;
   document.getElementById('ent-linhas').appendChild(linha);
 }
@@ -2503,7 +2503,7 @@ async function loadDevolucaoEpis() {
   semEpis.style.display = 'none';
 
   list.innerHTML = epis.map(([epiId, v]) => `
-    <div class="rsp-linha4" style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:8px;margin-bottom:8px;align-items:center;">
+    <div class="rsp-linha4" style="display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:8px;margin-bottom:8px;align-items:center;">
       <span style="font-size:13px;">${esc((v.epi?.nome || '') + (v.epi?.tamanho ? ' ('+v.epi.tamanho+')' : ''))}</span>
       <span style="font-size:13px;font-weight:600;">${v.total}</span>
       <input type="number" id="dev-qtd-${epiId}" min="0" max="${v.total}" value="${v.total}" style="padding:6px;border:1.5px solid var(--gray-200);border-radius:6px;font-size:13px;">
