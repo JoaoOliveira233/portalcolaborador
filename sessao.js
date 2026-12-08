@@ -70,7 +70,61 @@
   setTimeout(registarAtividade, 4000);
   setInterval(registarAtividade, 60000);
 
-  // 5. Aviso depois de a sessão ter terminado
+  // 5. Versão nova do portal: de 10 em 10 minutos (e ao voltar ao separador) pergunta ao servidor a data
+  //    da página. Se houver versão mais recente: atualiza sozinha quando não há nenhuma janela aberta nem
+  //    nada escrito; senão mostra uma barra "Atualizar" (e atualiza quando a janela for fechada).
+  const VERSAO_CARREGADA = Date.parse(document.lastModified) || 0;
+  let versaoNova = false, escreveu = false, ultimaVerificacao = 0;
+  // escrever dentro de uma janela não conta (ao fechá-la, ou foi gravado ou foi cancelado)
+  document.addEventListener('input', (ev) => { if (!(ev.target && ev.target.closest && ev.target.closest('.modal-overlay'))) escreveu = true; }, true);
+  function janelaAberta() { return !!document.querySelector('.modal-overlay.open'); }
+  async function atualizarPortal() {
+    if (aTerminar) return;
+    // proteção: se já atualizou por isto há menos de 5 minutos, não volta a recarregar (evita ciclos)
+    try {
+      const ant = parseInt(sessionStorage.getItem('eip_atualizou_versao') || '0', 10) || 0;
+      if (Date.now() - ant < 5 * 60000) { mostrarBarraVersao(); return; }
+      sessionStorage.setItem('eip_atualizou_versao', String(Date.now()));
+    } catch (e) {}
+    aTerminar = true;
+    // renova também os ficheiros comuns, para a página nova não os ir buscar desatualizados
+    await Promise.all(['sessao.js', 'erros.js', 'responsivo.css'].map(f =>
+      fetch(f, { cache: 'reload' }).catch(() => {})));
+    location.reload();
+  }
+  function mostrarBarraVersao() {
+    if (document.getElementById('aviso-versao')) return;
+    const d = document.createElement('div');
+    d.id = 'aviso-versao';
+    d.setAttribute('role', 'status');
+    d.style.cssText = 'position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:99998;background:#1b2a4a;color:#fff;padding:10px 14px;border-radius:8px;font:600 14px Barlow,Arial,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.3);display:flex;gap:12px;align-items:center;max-width:92vw;';
+    d.innerHTML = '<span>🔄 Há uma versão nova do portal.</span><button type="button" style="background:#c8102e;border:0;color:#fff;border-radius:6px;padding:5px 12px;cursor:pointer;font:600 13px Barlow,Arial,sans-serif;">Atualizar</button>';
+    d.querySelector('button').onclick = () => { try { sessionStorage.removeItem('eip_atualizou_versao'); } catch (e) {} atualizarPortal(); };
+    document.body.appendChild(d);
+  }
+  function aplicarVersaoNova() {
+    if (!versaoNova || aTerminar) return;
+    if (!janelaAberta() && !escreveu) atualizarPortal();
+    else mostrarBarraVersao();
+  }
+  async function verificarVersao() {
+    if (aTerminar || document.hidden || !VERSAO_CARREGADA) return;
+    if (Date.now() - ultimaVerificacao < 60000) return;
+    ultimaVerificacao = Date.now();
+    if (versaoNova) return aplicarVersaoNova();
+    try {
+      const r = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' });
+      const noServidor = Date.parse(r.headers.get('last-modified') || '');
+      if (r.ok && noServidor && noServidor > VERSAO_CARREGADA + 1000) { versaoNova = true; aplicarVersaoNova(); }
+    } catch (e) {}
+  }
+  setTimeout(verificarVersao, 8000);
+  setInterval(() => { ultimaVerificacao = 0; verificarVersao(); }, 10 * 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) verificarVersao(); });
+  // a barra está à vista e a pessoa fechou a janela sem ter escrito nada fora dela → atualiza
+  setInterval(() => { if (versaoNova && !aTerminar && !janelaAberta() && !escreveu) atualizarPortal(); }, 3000);
+
+  // 6. Aviso depois de a sessão ter terminado
   function mostrarAviso() {
     let flag = null; try { flag = sessionStorage.getItem(AVISO); } catch (e) {}
     if (!flag) return;
